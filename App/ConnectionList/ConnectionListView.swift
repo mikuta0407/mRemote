@@ -13,6 +13,8 @@ struct ConnectionListView: View {
     @State private var isImportingSSHConfig = false
     @State private var sshConfigExport: SSHConfigDocument?
     @State private var searchText = ""
+    /// Only connections of one kind; empty for all. Kept on the device.
+    @AppStorage("profile-list-kind") private var kindFilter = ""
     @Environment(\.openWindow) private var openWindow
 
     private enum Route: Identifiable {
@@ -227,10 +229,10 @@ struct ConnectionListView: View {
     private var profileSections: [(title: String?, profiles: [ConnectionProfile])] {
         let query = searchText.trimmingCharacters(in: .whitespaces)
         let matching = environment.profiles.filter { profile in
-            query.isEmpty
+            (shownKind == nil || profile.protocolKind == shownKind) && (query.isEmpty
                 || profile.displayName.localizedCaseInsensitiveContains(query)
                 || profile.endpoint.host.localizedCaseInsensitiveContains(query)
-                || (profile.groupName?.localizedCaseInsensitiveContains(query) ?? false)
+                || (profile.groupName?.localizedCaseInsensitiveContains(query) ?? false))
         }
         var sections: [(title: String?, profiles: [ConnectionProfile])] = []
         let favourites = matching.filter(\.isFavorite)
@@ -249,8 +251,45 @@ struct ConnectionListView: View {
         return sections
     }
 
+    /// The kinds the list has; the switch shows when there is more than one.
+    private var presentKinds: [ProtocolKind] {
+        let kinds = Set(environment.profiles.map(\.protocolKind))
+        return [ProtocolKind.rdp, .ssh, .screenSharing].filter(kinds.contains)
+    }
+
+    /// The filter in force: one that names a kind no longer present shows all.
+    private var shownKind: ProtocolKind? {
+        guard let kind = ProtocolKind(rawValue: kindFilter), presentKinds.count > 1,
+              presentKinds.contains(kind) else { return nil }
+        return kind
+    }
+
+    private static func kindTitle(_ kind: ProtocolKind) -> String {
+        switch kind {
+        case .rdp: "RDP"
+        case .ssh: "SSH"
+        case .screenSharing: String(localized: "画面共有")
+        }
+    }
+
     private var list: some View {
         List {
+            if presentKinds.count > 1 {
+                Picker("種類", selection: Binding(
+                    get: { shownKind?.rawValue ?? "" },
+                    set: { kindFilter = $0 }
+                )) {
+                    Text("すべて").tag("")
+                    ForEach(presentKinds, id: \.self) { kind in
+                        Text(Self.kindTitle(kind)).tag(kind.rawValue)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .accessibilityIdentifier("profile-kind-filter")
+            }
+
             if !environment.runningSessions.isEmpty, searchText.isEmpty {
                 Section("実行中") {
                     ForEach(environment.runningSessions) { session in

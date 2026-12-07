@@ -123,6 +123,9 @@ enum UITestConfiguration {
                 displayName: "Mac mini", endpoint: RemoteEndpoint(host: "macmini.home.arpa", port: 3389),
                 account: RemoteAccount(username: "user"), configuration: .rdp(mac)),
             ConnectionProfile(
+                displayName: "iMac（画面共有）", endpoint: RemoteEndpoint(host: "imac.local", port: 5900),
+                account: RemoteAccount(username: "user"), configuration: .screenSharing(ScreenSharingConfiguration())),
+            ConnectionProfile(
                 displayName: "仕事の PC", endpoint: RemoteEndpoint(host: "pc01.office.example", port: 3389),
                 account: RemoteAccount(username: "user", domain: "OFFICE")),
             bastion,
