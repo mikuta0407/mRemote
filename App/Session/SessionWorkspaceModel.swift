@@ -167,7 +167,8 @@ final class SessionWorkspaceModel: Identifiable, Hashable {
         self.id = session.id
         self.displayName = configuration.displayName
         self.runtime = SessionRuntimeState(from: configuration)
-        self.isMacHost = configuration.remotePlatform == .macOS
+        // Screen Sharing is always a Mac.
+        self.isMacHost = configuration.remotePlatform == .macOS || configuration.protocolKind == .screenSharing
         self.softwareKeyboard = SoftwareKeyboardController(
             mode: environment.globalSettings.softwareKeyboardMode,
             layout: configuration.keyboardLayout,
@@ -175,7 +176,7 @@ final class SessionWorkspaceModel: Identifiable, Hashable {
             paste: configuration.clipboardPolicy.allowsSend
                 ? { [weak self] text in Task { await self?.pasteToRemote(text) } }
                 : nil,
-            isMacHost: configuration.remotePlatform == .macOS,
+            isMacHost: configuration.remotePlatform == .macOS || configuration.protocolKind == .screenSharing,
             send: { [weak self] output in
                 guard let sink = self?.inputSink else { return }
                 switch output {
