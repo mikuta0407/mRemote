@@ -424,6 +424,12 @@ final class ARDSessionCore: Sendable, InputSink {
             guard !shared.state.isDisconnected, !shared.isSuspended, shared.controlMode != .observe else { return }
             switch event {
             case .key(let key):
+                // mRemote: Eisu and Kana have no keysym the Mac acts on; they go as the Mac's
+                // own key codes in an encrypted input event, which the Mac takes as the key.
+                if let position = key.key, let code = MacKeyCode.forJISModeKey(position), inputCipher != nil {
+                    messages.append(keyMessage(keysym: 0, isDown: key.phase == .down, macKeyCode: code, &shared))
+                    return
+                }
                 let identity: KeyIdentity? = key.key.map(KeyIdentity.position)
                 if key.phase == .down {
                     guard let keysym = Keysym.forEvent(key, style: keyStyle) else { return }
@@ -883,10 +889,12 @@ final class ARDSessionCore: Sendable, InputSink {
     }
 
     /// One key event on the wire: encrypted when the session can, as Screen Sharing.app sends it.
-    func keyMessage(keysym: UInt32, isDown: Bool, _ shared: inout Shared) -> Data {
+    func keyMessage(keysym: UInt32, isDown: Bool, macKeyCode: UInt16? = nil, _ shared: inout Shared) -> Data {
         guard let inputCipher else { return ClientMessage.keyEvent(keysym: keysym, isDown: isDown) }
-        let block = EncryptedInputEvent.keyBlock(keysym: keysym, isDown: isDown, elapsedMicroseconds: Self.elapsedMicroseconds(&shared))
-        return inputCipher.message(flags: EncryptedInputEvent.plainFlags, block: block)
+        let block = EncryptedInputEvent.keyBlock(
+            keysym: keysym, isDown: isDown, elapsedMicroseconds: Self.elapsedMicroseconds(&shared), macKeyCode: macKeyCode)
+        return inputCipher.message(
+            flags: macKeyCode == nil ? EncryptedInputEvent.plainFlags : EncryptedInputEvent.keyCodeFlags, block: block)
     }
 
     func pointerMessage(buttonMask: UInt8, x: UInt16, y: UInt16, _ shared: inout Shared) -> Data {

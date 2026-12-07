@@ -10,10 +10,10 @@
 set -euo pipefail
 M=$(cd "$1" && pwd); SRTP=$(cd "$2" && pwd); BIGINT=$(cd "$3" && pwd)
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-DEST="$ROOT/Packages/ScreenSharingKit"
+DEST="${VENDOR_DEST:-$ROOT/Packages/ScreenSharingKit}"
 # Tests in a package of their own, for iOS/macOS 26: Swift Testing does not
 # take suites marked @available.
-TESTS="$ROOT/Packages/ScreenSharingKitTests"
+TESTS="${VENDOR_TESTS:-$ROOT/Packages/ScreenSharingKitTests}"
 P="$M/Packages"
 
 rm -rf "$DEST/Sources" "$DEST/Tests" "$TESTS/Tests"
@@ -66,6 +66,12 @@ cp "$M/Docs/protocol/apple-screen-sharing.md" "$DEST/apple-screen-sharing.md"
 
 find "$DEST/Sources" -name '*.swift' ! -path '*/BigInt/*' -print0 |
     xargs -0 python3 "$ROOT/scripts/mark-availability.py"
+
+# mRemote's own changes, against the marked sources, in order.
+for patch in "$ROOT"/scripts/marionette-patches/*.patch; do
+    [ -e "$patch" ] || continue
+    patch -s -p1 -d "$DEST" < "$patch"
+done
 
 {
     echo "Marionette $(git -C "$M" rev-parse HEAD)"

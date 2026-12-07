@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 public import Foundation
+public import RemoteDesktopCore
 
 /// `EncryptedInputEvent` (`0x10`): a key or pointer event as Screen Sharing.app sends every one of
 /// them (Docs/protocol/apple-screen-sharing.md, "Apple's viewer and input").
@@ -45,15 +46,28 @@ public enum EncryptedInputEvent {
     /// event before it, and six bytes Screen Sharing.app fills with its keyboard's type and the
     /// key's virtual code. Left zero, the Mac maps the keysym through its own layout, as it does
     /// for a plain key event.
-    public static func keyBlock(keysym: UInt32, isDown: Bool, elapsedMicroseconds: UInt32) -> Data {
+    public static func keyBlock(keysym: UInt32, isDown: Bool, elapsedMicroseconds: UInt32, macKeyCode: UInt16? = nil) -> Data {
         var writer = WireWriter(capacity: blockLength)
         writer.u8(0xff)
         writer.u8(isDown ? 1 : 0)
         writer.u32(keysym)
         writer.u32(elapsedMicroseconds)
-        writer.zeros(6)
+        if let macKeyCode {
+            // mRemote: as Screen Sharing.app fills them in: two zero bytes, its keyboard's type,
+            // the virtual key code. Sent with ``keyCodeFlags``.
+            writer.zeros(2)
+            writer.u16(appleKeyboardType)
+            writer.u16(macKeyCode)
+        } else {
+            writer.zeros(6)
+        }
         return writer.data
     }
+
+    /// mRemote: bit 1 set, "use the key code in the block", as Screen Sharing.app sends a key.
+    public static let keyCodeFlags: UInt8 = 0x03
+    /// The keyboard type Screen Sharing.app reports (`0x5b`).
+    public static let appleKeyboardType: UInt16 = 0x5b
 
     /// The message around an encrypted block.
     public static func message(flags: UInt8, sealedBlock: Data) -> Data {
@@ -83,5 +97,21 @@ public enum EncryptedInputEvent {
             return .key(keysym: keysym, isDown: bytes[1] != 0)
         }
         return nil
+    }
+}
+
+/// mRemote: Mac virtual key codes for keys no keysym reaches.
+@available(iOS 26.0, macOS 26.0, macCatalyst 26.0, visionOS 26.0, *)
+public enum MacKeyCode {
+    public static let jisEisu: UInt16 = 0x66
+    public static let jisKana: UInt16 = 0x68
+
+    /// HID LANG2 (英数) and LANG1 (かな).
+    public static func forJISModeKey(_ key: KeyCode) -> UInt16? {
+        switch key.rawValue {
+        case 0x91: jisEisu
+        case 0x90: jisKana
+        default: nil
+        }
     }
 }

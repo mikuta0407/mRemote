@@ -1,5 +1,6 @@
 import MetalKit
 import QuartzCore
+import CoreVideo
 import UIKit
 import InputCore
 import SessionCore
@@ -411,6 +412,15 @@ final class RemoteDesktopView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
         // allocation covers the whole surface however small the damage claims
         // to be.
         let rectangles = validated.rectanglesForUpload(requiresFullSeed: needsNewTexture)
+        if let surface = frame.surface {
+            // Decoded straight into an IOSurface: copied on the GPU, queued
+            // ahead of the draw that reads it.
+            blit(surface, rectangles: rectangles)
+            hasPresentedAFrame = true
+            setNeedsDisplay()
+            mirror?.publish(texture: desktopTexture)
+            return
+        }
         frame.pixels.withUnsafeBytes { bytes in
             guard let base = bytes.baseAddress, let texture = desktopTexture else { return }
             for rectangle in rectangles {
@@ -431,6 +441,42 @@ final class RemoteDesktopView: MTKView, MTKViewDelegate, UIGestureRecognizerDele
         hasPresentedAFrame = true
         setNeedsDisplay()
         mirror?.publish(texture: desktopTexture)
+    }
+
+    private var surfaceTextureCache: CVMetalTextureCache?
+
+    private func blit(_ surface: DesktopSurface, rectangles: [PixelRect]) {
+        guard let device, let destination = desktopTexture else { return }
+        if surfaceTextureCache == nil {
+            CVMetalTextureCacheCreate(nil, nil, device, nil, &surfaceTextureCache)
+        }
+        guard let cache = surfaceTextureCache else { return }
+        var wrapped: CVMetalTexture?
+        guard CVMetalTextureCacheCreateTextureFromImage(
+                nil, cache, surface.pixelBuffer, nil, .bgra8Unorm, surface.width, surface.height, 0, &wrapped
+              ) == kCVReturnSuccess,
+              let wrapped, let source = CVMetalTextureGetTexture(wrapped),
+              let commandBuffer = commandQueue.makeCommandBuffer(),
+              let encoder = commandBuffer.makeBlitCommandEncoder() else {
+            onDiagnostic?("could not wrap a decoded picture for the GPU")
+            return
+        }
+        for rectangle in rectangles {
+            let width = min(rectangle.width, source.width - rectangle.x, destination.width - rectangle.x)
+            let height = min(rectangle.height, source.height - rectangle.y, destination.height - rectangle.y)
+            guard width > 0, height > 0 else { continue }
+            encoder.copy(
+                from: source, sourceSlice: 0, sourceLevel: 0,
+                sourceOrigin: MTLOrigin(x: rectangle.x, y: rectangle.y, z: 0),
+                sourceSize: MTLSize(width: width, height: height, depth: 1),
+                to: destination, destinationSlice: 0, destinationLevel: 0,
+                destinationOrigin: MTLOrigin(x: rectangle.x, y: rectangle.y, z: 0))
+        }
+        encoder.endEncoding()
+        // The picture and its wrapper stay alive until the copy is done.
+        commandBuffer.addCompletedHandler { _ in withExtendedLifetime((wrapped, surface)) {} }
+        commandBuffer.commit()
+        lastSubmittedCommandBuffer = commandBuffer
     }
 
     private func waitForSubmittedTextureRead() {

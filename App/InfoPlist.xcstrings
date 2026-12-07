@@ -1,19 +1,36 @@
 {
   "sourceLanguage" : "ja",
   "strings" : {
+    "NSFaceIDUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirm it is you before a connection uses a saved password or key, when you turn that on."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定でオンにしたとき、保存したパスワードや鍵を使う接続の前に本人確認をします。"
+          }
+        }
+      }
+    },
     "NSLocalNetworkUsageDescription" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Connect by Remote Desktop or SSH to the computers you choose on your local network."
+            "value" : "Find computers on your local network, and connect to the ones you choose by Remote Desktop, SSH or Screen Sharing."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ローカルネットワーク上の、指定したコンピューターにリモートデスクトップや SSH で接続します。"
+            "value" : "ローカルネットワーク上のコンピューターを探し、指定したものにリモートデスクトップ・SSH・画面共有で接続します。"
           }
         }
       }

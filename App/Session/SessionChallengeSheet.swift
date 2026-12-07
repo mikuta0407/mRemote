@@ -59,10 +59,37 @@ struct SessionChallengeSheet: View {
             tmuxChooser(tmux)
         case .macSession(let mac):
             macSessionChooser(mac)
+        case .unverifiedMac(let mac):
+            unverifiedMacReview(mac)
         }
     }
 
     // MARK: - Screen Sharing
+
+    /// docs/screen-sharing-design.md 5: nothing has been sent; only the
+    /// user can say whether the Mac changed or something stands in for it.
+    private func unverifiedMacReview(_ challenge: UnverifiedMacChallenge) -> some View {
+        Form {
+            Section {
+                Label("\(challenge.host) が本人であることを確かめられません", systemImage: "exclamationmark.shield")
+                    .foregroundStyle(.orange)
+                    .font(.headline)
+                Text("この Mac はこれまで、パスワードを知っていることを証明できるログイン方式（SRP）で接続していました。今回の相手はその方式を使えないか、Mac の画面共有ではありません。")
+                Text("Mac を初期化した・設定を変えたといった心当たりがなければ、なりすましの可能性があります。パスワードはまだ送っていません。")
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                Button("今回だけ確認せずに接続") { onTrust(false) }
+                    .accessibilityIdentifier("unverified-mac-once")
+                Button("この状態を受け入れて接続", role: .destructive) { onTrust(true) }
+                    .accessibilityIdentifier("unverified-mac-accept")
+            } footer: {
+                Text("「受け入れて接続」は、これまでの記録を消します。次からは今回の方式が基準になります。")
+            }
+        }
+        .navigationTitle("本人確認")
+        .keepsNavigationBarOnScroll()
+    }
 
     /// Someone else is signed in to the Mac (docs/screen-sharing-design.md).
     private func macSessionChooser(_ challenge: MacSessionChallenge) -> some View {

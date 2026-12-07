@@ -107,4 +107,29 @@ final class ScreenSharingAdapterTests: XCTestCase {
         let painted = frame.pixels.enumerated().filter { $0.element == 0xAA }.map { $0.offset / 4 }
         XCTAssertEqual(Set(painted), [1 * 8 + 5], "one pixel, at (5, 1) of the composite")
     }
+
+    func testOneDisplaysPicturesGoToTheGPUAsTheyAre() throws {
+        let store = LatestDesktopFrameStore()
+        let geometry = ScreenSharingGeometry()
+        let compositor = ScreenSharingCompositor(store: store, geometry: geometry, generation: SessionGeneration())
+        compositor.apply(layout([(1, .init(x: 0, y: 0, width: 8, height: 4))]))
+
+        var buffer: CVPixelBuffer?
+        let attributes = [kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any]()] as CFDictionary
+        CVPixelBufferCreate(nil, 8, 4, kCVPixelFormatType_32BGRA, attributes, &buffer)
+        let pixels = try XCTUnwrap(buffer)
+        let identity = ObjectIdentifier(pixels)
+        var damage = DamageRegion()
+        damage.add(.init(x: 2, y: 1, width: 3, height: 2))
+        compositor.receive(DisplayFrame(
+            display: DisplayID(1), surface: CVReadOnlyPixelBuffer(unsafeBuffer: pixels),
+            pixelSize: PixelSize(width: 8, height: 4), damage: damage, layoutGeneration: 1))
+
+        let frame = try XCTUnwrap(store.consume())
+        XCTAssertEqual(frame.surface.map { ObjectIdentifier($0.pixelBuffer) }, identity, "the decoder's own buffer, not a copy")
+        XCTAssertTrue(frame.pixels.isEmpty)
+        XCTAssertEqual(frame.dirtyRectangles, [SessionCore.PixelRect(x: 2, y: 1, width: 3, height: 2)])
+        XCTAssertNoThrow(try DesktopFrameValidator.validate(frame))
+    }
 }
+

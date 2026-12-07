@@ -361,6 +361,11 @@ final class AppEnvironment {
         guard let repository,
               let configuration = await repository.effectiveConfiguration(for: profile.id)
         else { return nil }
+        // docs/data-and-security.md 2.5: the owner, before a saved secret is used.
+        if SecretUnlock.isRequired, SecretUnlock.usesSavedSecrets(profile),
+           !(await SecretUnlock.confirm(reason: String(localized: "\(profile.displayName) に保存した情報で接続します"))) {
+            return nil
+        }
 
         do {
             let session = try await factories.makeSession(

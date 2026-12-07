@@ -1,0 +1,101 @@
+Eisu and Kana as Mac key codes (kVK_JIS_Eisu 0x66, kVK_JIS_Kana 0x68) in the
+encrypted input event, with flags 0x03: the Mac acts on no keysym for them.
+Checked against macOS 27.0.1 (docs/screen-sharing-design.md 6).
+
+diff -ruN a/Sources/ARDProtocol/EncryptedInput.swift b/Sources/ARDProtocol/EncryptedInput.swift
+--- a/Sources/ARDProtocol/EncryptedInput.swift	2026-12-07 17:23:23
++++ b/Sources/ARDProtocol/EncryptedInput.swift	2026-12-07 17:23:23
+@@ -2,6 +2,7 @@
+ // SPDX-License-Identifier: Apache-2.0
+ 
+ public import Foundation
++public import RemoteDesktopCore
+ 
+ /// `EncryptedInputEvent` (`0x10`): a key or pointer event as Screen Sharing.app sends every one of
+ /// them (Docs/protocol/apple-screen-sharing.md, "Apple's viewer and input").
+@@ -45,16 +46,29 @@
+     /// event before it, and six bytes Screen Sharing.app fills with its keyboard's type and the
+     /// key's virtual code. Left zero, the Mac maps the keysym through its own layout, as it does
+     /// for a plain key event.
+-    public static func keyBlock(keysym: UInt32, isDown: Bool, elapsedMicroseconds: UInt32) -> Data {
++    public static func keyBlock(keysym: UInt32, isDown: Bool, elapsedMicroseconds: UInt32, macKeyCode: UInt16? = nil) -> Data {
+         var writer = WireWriter(capacity: blockLength)
+         writer.u8(0xff)
+         writer.u8(isDown ? 1 : 0)
+         writer.u32(keysym)
+         writer.u32(elapsedMicroseconds)
+-        writer.zeros(6)
++        if let macKeyCode {
++            // mRemote: as Screen Sharing.app fills them in: two zero bytes, its keyboard's type,
++            // the virtual key code. Sent with ``keyCodeFlags``.
++            writer.zeros(2)
++            writer.u16(appleKeyboardType)
++            writer.u16(macKeyCode)
++        } else {
++            writer.zeros(6)
++        }
+         return writer.data
+     }
+ 
++    /// mRemote: bit 1 set, "use the key code in the block", as Screen Sharing.app sends a key.
++    public static let keyCodeFlags: UInt8 = 0x03
++    /// The keyboard type Screen Sharing.app reports (`0x5b`).
++    public static let appleKeyboardType: UInt16 = 0x5b
++
+     /// The message around an encrypted block.
+     public static func message(flags: UInt8, sealedBlock: Data) -> Data {
+         var writer = WireWriter(capacity: 2 + blockLength)
+@@ -83,5 +97,21 @@
+             return .key(keysym: keysym, isDown: bytes[1] != 0)
+         }
+         return nil
++    }
++}
++
++/// mRemote: Mac virtual key codes for keys no keysym reaches.
++@available(iOS 26.0, macOS 26.0, macCatalyst 26.0, visionOS 26.0, *)
++public enum MacKeyCode {
++    public static let jisEisu: UInt16 = 0x66
++    public static let jisKana: UInt16 = 0x68
++
++    /// HID LANG2 (英数) and LANG1 (かな).
++    public static func forJISModeKey(_ key: KeyCode) -> UInt16? {
++        switch key.rawValue {
++        case 0x91: jisEisu
++        case 0x90: jisKana
++        default: nil
++        }
+     }
+ }
+diff -ruN a/Sources/AppleScreenSharing/ARDSessionCore.swift b/Sources/AppleScreenSharing/ARDSessionCore.swift
+--- a/Sources/AppleScreenSharing/ARDSessionCore.swift	2026-12-07 17:23:23
++++ b/Sources/AppleScreenSharing/ARDSessionCore.swift	2026-12-07 17:23:23
+@@ -424,6 +424,12 @@
+             guard !shared.state.isDisconnected, !shared.isSuspended, shared.controlMode != .observe else { return }
+             switch event {
+             case .key(let key):
++                // mRemote: Eisu and Kana have no keysym the Mac acts on; they go as the Mac's
++                // own key codes in an encrypted input event, which the Mac takes as the key.
++                if let position = key.key, let code = MacKeyCode.forJISModeKey(position), inputCipher != nil {
++                    messages.append(keyMessage(keysym: 0, isDown: key.phase == .down, macKeyCode: code, &shared))
++                    return
++                }
+                 let identity: KeyIdentity? = key.key.map(KeyIdentity.position)
+                 if key.phase == .down {
+                     guard let keysym = Keysym.forEvent(key, style: keyStyle) else { return }
+@@ -883,10 +889,12 @@
+     }
+ 
+     /// One key event on the wire: encrypted when the session can, as Screen Sharing.app sends it.
+-    func keyMessage(keysym: UInt32, isDown: Bool, _ shared: inout Shared) -> Data {
++    func keyMessage(keysym: UInt32, isDown: Bool, macKeyCode: UInt16? = nil, _ shared: inout Shared) -> Data {
+         guard let inputCipher else { return ClientMessage.keyEvent(keysym: keysym, isDown: isDown) }
+-        let block = EncryptedInputEvent.keyBlock(keysym: keysym, isDown: isDown, elapsedMicroseconds: Self.elapsedMicroseconds(&shared))
+-        return inputCipher.message(flags: EncryptedInputEvent.plainFlags, block: block)
++        let block = EncryptedInputEvent.keyBlock(
++            keysym: keysym, isDown: isDown, elapsedMicroseconds: Self.elapsedMicroseconds(&shared), macKeyCode: macKeyCode)
++        return inputCipher.message(
++            flags: macKeyCode == nil ? EncryptedInputEvent.plainFlags : EncryptedInputEvent.keyCodeFlags, block: block)
+     }
+ 
+     func pointerMessage(buttonMask: UInt8, x: UInt16, y: UInt16, _ shared: inout Shared) -> Data {

@@ -393,7 +393,8 @@
 				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "config/mRemote-Info.plist";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Connect by Remote Desktop or SSH to the computers you choose on your local network.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Confirm it is you before a connection uses a saved password or key, when you turn that on.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Find computers on your local network, and connect to the ones you choose by Remote Desktop, SSH or Screen Sharing.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Send your voice to the remote computer, when you turn on its microphone.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -440,7 +441,8 @@
 				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "config/mRemote-Info.plist";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Connect by Remote Desktop or SSH to the computers you choose on your local network.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Confirm it is you before a connection uses a saved password or key, when you turn that on.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Find computers on your local network, and connect to the ones you choose by Remote Desktop, SSH or Screen Sharing.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Send your voice to the remote computer, when you turn on its microphone.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;

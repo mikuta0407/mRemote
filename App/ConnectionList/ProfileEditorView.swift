@@ -13,7 +13,11 @@ struct ProfileEditorView: View {
             Form {
                 if model.isImport {
                     Section {
-                        Label("ファイルまたはリンクの内容を入れました。確認して保存してください。", systemImage: "square.and.arrow.down")
+                        if model.isFoundNearby {
+                            Label("近くで見つけたコンピューターの名前を入れました。ユーザー名などを入れて保存してください。", systemImage: "dot.radiowaves.left.and.right")
+                        } else {
+                            Label("ファイルまたはリンクの内容を入れました。確認して保存してください。", systemImage: "square.and.arrow.down")
+                        }
                         if !model.unsupportedImportSettings.isEmpty {
                             Label(
                                 String(localized: "この設定には対応していないため使いません: \(model.unsupportedImportSettings.joined(separator: ", "))"),

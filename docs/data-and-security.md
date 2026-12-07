@@ -101,6 +101,7 @@ scene 復元には profile ID と「接続中だった」事実だけを保存�
 - **接続先とプロキシ**: iCloud key-value store（`NSUbiquitousKeyValueStore`、entitlement `com.apple.developer.ubiquity-kvstore-identifier`、`config/mRemote-ios.entitlements`）。接続先 1 件を `p.<UUID>`、プロキシ 1 件を `x.<UUID>` の 1 エントリにする。中身は `{schema, modifiedAt, deleted, profile | proxy}` の JSON。削除も `deleted` のエントリ（tombstone）として残し、離れていた端末にも届ける。
 - 判断は `ProfileSync.plan`（Persistence）。端末ごとに「最後にストアと一致した内容（ハッシュと modifiedAt）」を UserDefaults に持ち、ストア側の変更を先に取り込み、次に手元の変更を書く。両方が変わっていれば新しいほう（手元は接続先の `updatedAt`、時刻の分からない削除とプロキシはストアに譲る）。最初の同期は両方のリストを合わせる。
 - 同期しないもの: `lastConnectedAt`（端末ごと）、全体設定（表示などは端末ごとに違ってよい）、信頼したホスト鍵と証明書。
+- エントリの `schema` はその接続先を読める最も古い版にする。画面共有の接続先だけ v6、それ以外は v5 のまま書くので、0.6.0 の端末とも RDP・SSH の接続先は同期が続く。
 - 新しい版が書いた `schema` のエントリは、古い版は読まず書き戻さない（知らない項目を落とさないため）。設定画面に件数を出す。
 - 上限は key-value store の 1 MB・1024 キー。接続先数十件では足りる。超えたときは設定画面に出す。
 - **パスワード**（「パスワードも同期」）と **SSH の鍵とパスフレーズ**（「SSH の鍵とパスフレーズも同期」）は、それぞれ別のスイッチで iCloud キーチェーンに置く（`kSecAttrSynchronizable`、accessibility は `ThisDeviceOnly` の付かない同じ等級）。`SyncableKeychainItems` が読み書きする。
@@ -117,7 +118,7 @@ scene 復元には profile ID と「接続中だった」事実だけを保存�
 - profile は UUID reference だけを保持する。
 - foreground 接続用途の既定 accessibility は `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` とする。利用者が iCloud キーチェーンでの同期をオンにしたときだけ `kSecAttrAccessibleWhenUnlocked` の同期 item にする（2.4）。
 - Mac で provisioning profile を持たない ad-hoc 署名のビルド（Homebrew で配るもの）はデータ保護 Keychain に書けない（errSecMissingEntitlement）。起動時に書き込みで判定し、その場合は login keychain に置く（`KeychainStore`、2026-10-16）。Mac Catalyst の `SecItem*` は `kSecUseDataProtectionKeychain = false` を無視して常にデータ保護 Keychain を使うので、login keychain へはファイル Keychain の API（`SecKeychainAddGenericPassword` など。Catalyst の SDK では使えない扱いなので実行時に引く）で読み書きする（`LoginKeychain`、2026-10-17）。この API は一覧を取れないため、承認済みの証明書は endpoint の一覧を別の item に持つ。login keychain の item はアプリの署名で守られ、更新後は一度アクセス許可を求められることがある。accessibility 属性は login keychain では効かない。
-- optional の Face ID/Touch ID 保護を追加する場合は LocalAuthentication と access control を用い、接続 worker 上で認証 UI を開始しない。
+- **保存した秘密を使う前の本人確認**（2026-12-07）: 設定の「セキュリティ」でオンにすると、保存したパスワード・SSH の鍵・ゲートウェイの資格情報を使う接続を始める前に、Face ID / Touch ID（無ければパスコード）で確認する（`SecretUnlock`、`LAContext` の `.deviceOwnerAuthentication`）。端末ごとの設定（UserDefaults）。オンにするときに一度確認を通さないと切り替わらない。確認はリストから接続するとき（`AppEnvironment.connect`）に一度で、接続中の自動再接続では求めない。Keychain item の access control（`.userPresence`）にしないのは、生体認証付きの item は iCloud キーチェーンで同期できず、2.4 の同期と両立しないため。
 - 接続 challenge 用の password buffer は使用後に可能な範囲で zeroize し、`String` の長期保持や debug description を避ける。
 - profile 複製時に資格情報を共有するかは明示選択とし、既定では共有しない。
 - profile 削除時に参照数が 0 になった credential の削除を提案する。
@@ -203,7 +204,8 @@ MVP はプレーンテキストだけを扱う。
 
 | 項目 | 方針 |
 |---|---|
-| Local Network | LAN 宛て接続に備え `NSLocalNetworkUsageDescription` を具体的に記載し、接続直前に説明する |
+| Local Network | LAN 宛て接続に備え `NSLocalNetworkUsageDescription` を具体的に記載し、接続直前に説明する。Bonjour で探すのは一覧の「近くのコンピューター」を開いたときだけ（`NSBonjourServices`: `_rfb._tcp`・`_ssh._tcp`・`_rdp._tcp`） |
+| Face ID | 「保存した秘密を使う前の本人確認」をオンにしたときだけ使う（`NSFaceIDUsageDescription`） |
 | Bluetooth | system keyboard/mouse を UIKit/GameController 経由で使い、CoreBluetooth scan はしない |
 | Microphone | 音声再生のみの MVP では要求しない |
 | Camera/Photos | 要求しない |

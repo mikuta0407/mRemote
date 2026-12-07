@@ -21,6 +21,12 @@ final class ScreenSharingCompositor: @unchecked Sendable {
     private var surfaceGeneration: UInt64 = 0
     private var frameID: UInt64 = 0
     private(set) var droppedFrames = 0
+    /// One display filling the desktop: its pictures go to the renderer as
+    /// they are (`DesktopSurface`), copied on the GPU; nothing is composited.
+    private var passesThrough = false
+    /// The last picture passed through, kept so that the composite can be
+    /// brought up to date if the layout stops allowing it.
+    private var lastPassedSurface: CVPixelBuffer?
 
     init(store: LatestDesktopFrameStore, geometry: ScreenSharingGeometry, generation: SessionGeneration) {
         self.store = store
@@ -35,12 +41,38 @@ final class ScreenSharingCompositor: @unchecked Sendable {
     /// A new layout: a new, black surface when the size changed.
     func apply(_ layout: DesktopLayout) {
         let size = geometry.apply(layout)
+        let live = layout.displays.filter { $0.state != .unavailable }
+        let single = live.count == 1
         lock.withLock {
-            guard size.width != width || size.height != height else { return }
-            width = size.width
-            height = size.height
-            pixels = Data(count: max(0, width * height * 4))
-            surfaceGeneration += 1
+            if size.width != width || size.height != height {
+                width = size.width
+                height = size.height
+                pixels = Data(count: max(0, width * height * 4))
+                surfaceGeneration += 1
+                lastPassedSurface = nil
+            }
+            if passesThrough && !single, let last = lastPassedSurface {
+                // Back to compositing: start from the picture last shown.
+                copyWhole(last, at: (0, 0))
+                surfaceGeneration += 1
+            }
+            passesThrough = single
+        }
+    }
+
+    private func copyWhole(_ buffer: CVPixelBuffer, at origin: (x: Int, y: Int)) {
+        guard CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess else { return }
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(buffer) else { return }
+        let columns = min(CVPixelBufferGetWidth(buffer), width - origin.x)
+        let rows = min(CVPixelBufferGetHeight(buffer), height - origin.y)
+        let sourceStride = CVPixelBufferGetBytesPerRow(buffer)
+        guard columns > 0, rows > 0 else { return }
+        pixels.withUnsafeMutableBytes { destination in
+            guard let target = destination.baseAddress else { return }
+            for row in 0..<rows {
+                memcpy(target + (origin.y + row) * width * 4 + origin.x * 4, base + row * sourceStride, columns * 4)
+            }
         }
     }
 
@@ -49,6 +81,7 @@ final class ScreenSharingCompositor: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         guard width > 0, height > 0 else { return }
+        if passesThrough, placement.rect.x == 0, placement.rect.y == 0, passThrough(frame) { return }
         var dirty: [SessionCore.PixelRect] = []
         let copied: Bool = frame.surface.withUnsafeBuffer { buffer in
             guard CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_32BGRA,
@@ -97,5 +130,27 @@ final class ScreenSharingCompositor: @unchecked Sendable {
             width: width, height: height, bytesPerRow: width * 4, pixels: pixels,
             dirtyRectangles: dirty, generation: generation,
             surfaceGeneration: surfaceGeneration, frameID: frameID))
+    }
+
+    /// Called with the lock held. False when the picture cannot go as it is
+    /// (not an IOSurface, another size): it is composited instead.
+    private func passThrough(_ frame: DisplayFrame) -> Bool {
+        let surface: DesktopSurface? = frame.surface.withUnsafeBuffer { buffer in
+            CVPixelBufferGetWidth(buffer) == width && CVPixelBufferGetHeight(buffer) == height
+                ? DesktopSurface(buffer) : nil
+        }
+        guard let surface else { return false }
+        lastPassedSurface = surface.pixelBuffer
+        let full = [SessionCore.PixelRect(x: 0, y: 0, width: width, height: height)]
+        var dirty = frame.damage.isEmpty ? full : frame.damage.rectangles.map {
+            SessionCore.PixelRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height)
+        }
+        if dirty.count > 64 { dirty = full }
+        frameID += 1
+        store.submit(DesktopFrame(
+            width: width, height: height, bytesPerRow: width * 4, pixels: Data(),
+            dirtyRectangles: dirty, generation: generation,
+            surfaceGeneration: surfaceGeneration, frameID: frameID, surface: surface))
+        return true
     }
 }

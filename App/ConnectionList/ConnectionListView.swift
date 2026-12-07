@@ -19,9 +19,11 @@ struct ConnectionListView: View {
         case editor(ProfileEditorModel)
         case settings
         case sshConfigImport(SSHConfigProfiles.Plan)
+        case nearby
 
         var id: String {
             switch self {
+            case .nearby: return "nearby"
             case .editor(let model): return "editor-\(model.id)"
             case .settings: return "settings"
             case .sshConfigImport: return "ssh-config-import"
@@ -82,6 +84,14 @@ struct ConnectionListView: View {
                         Label("その他", systemImage: "ellipsis.circle")
                     }
                     .accessibilityIdentifier("list-more-menu")
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        route = .nearby
+                    } label: {
+                        Label("近くのコンピューター", systemImage: "dot.radiowaves.left.and.right")
+                    }
+                    .accessibilityIdentifier("nearby-button")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -158,6 +168,8 @@ struct ConnectionListView: View {
             case .sshConfigImport(let plan):
                 SSHConfigImportView(plan: plan)
                     .macSheetSize()
+            case .nearby:
+                nearbySheet
             }
         }
         #if DEBUG
@@ -179,6 +191,21 @@ struct ConnectionListView: View {
             case .newConnection: route = .editor(ProfileEditorModel(mode: .create))
             }
         }
+    }
+
+    /// The sheet changes from the list to the form when one is chosen.
+    private var nearbySheet: some View {
+        NavigationStack {
+            NearbyComputersView { profile in
+                route = .editor(ProfileEditorModel(mode: .found(profile)))
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("閉じる") { route = nil }
+                }
+            }
+        }
+        .macSheetSize()
     }
 
     private var emptyState: some View {

@@ -593,6 +593,15 @@ final class SessionWorkspaceModel: Identifiable, Hashable {
         await capable.setStreamQuality(quality)
     }
 
+    /// How the connection is doing, for the menu; nil where the protocol
+    /// does not say.
+    var reportsStatistics: Bool { session is any StatisticsReportingSession }
+
+    func connectionStatistics() async -> ConnectionStatistics? {
+        guard let reporting = session as? any StatisticsReportingSession else { return nil }
+        return await reporting.connectionStatistics
+    }
+
     // MARK: - Clipboard
 
     @ObservationIgnored private let clipboardLog = AppLog.logger(.clipboard)

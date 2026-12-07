@@ -51,10 +51,28 @@ Marionette は iOS 26 以降を前提にしている（Mutex、InlineArray、CVR
 - 接続先の保存形式は schema v6 になる。画面共有の接続先を読めるのは v6 以降だけである。
 - iCloud 同期では、画面共有の接続先だけを v6 として書き、ほかの接続先は v5 のまま書く。これにより、0.6.0 の端末とも画面共有以外の接続先は同期が続く。
 
-## 4. 未対応・今後
+## 4. 描画
+
+- 表示するディスプレイが 1 枚のとき（高パフォーマンスで端末に合わせた仮想ディスプレイ、標準でディスプレイ 1 枚の Mac）、デコーダーが出した IOSurface の `CVPixelBuffer` を `DesktopFrame.surface` としてそのまま渡す。`RemoteDesktopView` は `CVMetalTextureCache` で包み、damage の矩形だけをデスクトップのテクスチャへ GPU でコピー（blit）する。CPU のコピーはしない。
+- 2 枚以上のディスプレイは、従来どおり CPU で 1 枚に合成する。1 枚から複数枚に変わるときは、最後に渡した絵を合成バッファへ書いてから合成に戻す。
+- RDP は H.264（AVC420/444）を bridge が VideoToolbox でデコードしているが、FreeRDP の GDI サーフェス（他のコーデックと混ざる）へ CPU でコピーしているため、同じ方法はそのままでは使えない。
+
+## 5. 本人確認とダウングレード防止
+
+- SRP でログインできた（Mac がパスワードを知っていると証明した）ことと、セッションが暗号化されていたことを、ホストとポートごとに記録する（`MacIdentityStore`、UserDefaults）。一度記録した強さは下げない。
+- 次からの接続では Marionette の `requiresServerAuthentication` / `requiresEncryption` を立てる。証明できないログインしか出さない相手には何も送らない。
+- `identityUnverifiable`（記録のある Mac が SRP を出さない、Mac でない）のときは `SessionChallenge.unverifiedMac` で利用者に聞く。「今回だけ」か「受け入れる」（記録を消す）を選べる。`serverNotAuthenticated`（SRP の証明が合わない＝なりすまし）と `notEncrypted` は聞かずに止める。
+
+## 6. 英数／かな
+
+- keysym では Mac に届かないため、暗号化入力（`0x10`）のキーブロックに Mac の仮想キーコード（`kVK_JIS_Eisu` 0x66、`kVK_JIS_Kana` 0x68）とキーボード種別を入れ、フラグのビット 1（キーコードを使う）を立てて送る。Marionette への変更で、`scripts/marionette-patches/` にパッチとして置き、取り込みスクリプトが当てる。
+
+## 7. 近くのコンピューター（Bonjour）
+
+- 一覧の「近くのコンピューター」を開いている間だけ `_rfb._tcp`（画面共有）・`_ssh._tcp`（リモートログイン）・`_rdp._tcp` を探す。名前ごとにまとめ、選んだ方式で新しい接続先の編集画面を開く。ホスト名は `NetService` の解決で `.local` 名にする（DHCP で変わる IP にしない）。
+
+## 8. 未対応・今後
 
 - プロキシと SSH トンネルを経由する接続（高パフォーマンスは UDP の直結が必須。標準モードは経由できるが未実装）。
-- 英数／かなキー（keysym では送れない。Apple の 0x10 入力でキーコードを送る方式が要る）。
-- ファイル転送、ファイルのドラッグ、画像のクリップボード、カーテンの切り替え、HDR（10 ビット）、複数の仮想ディスプレイ、統計表示。
-- GPU のゼロコピー描画。現在は RDP と同じく CPU でコピーしてテクスチャに転送している。
-- Mac で SRP 認証に成功した記録を残し、次回以降はより弱いログイン方式を拒否する機能（Marionette の `requiresServerAuthentication`）。
+- ファイル転送、ファイルのドラッグ、カーテンの切り替え（接続中）、HDR（10 ビット）、複数の仮想ディスプレイ。
+- Mac が「観察のみ」しか許していないとき（システム設定で画面の操作を許可していない）の表示。入力は Mac 側で捨てられる。

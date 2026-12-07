@@ -122,6 +122,8 @@ struct SettingsView: View {
                     ICloudSyncSection(sync: iCloudSync)
                 }
 
+                SecretUnlockSection()
+
                 Section {
                     NavigationLink("プロキシ") { ProxiesView() }
                         .accessibilityIdentifier("settings-proxies")

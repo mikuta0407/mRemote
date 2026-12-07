@@ -1,6 +1,7 @@
 import AppleAdapters
 import AppleScreenSharing
 import Foundation
+import ImageIO
 import RemoteDesktopCore
 import RemoteDesktopTransport
 import SessionCore
@@ -15,7 +16,8 @@ import UIKit
 /// Marionette's session exists only while connected, so each attempt makes a
 /// new one; this actor is the mRemote session across them.
 @available(iOS 26.0, macCatalyst 26.0, *)
-actor ScreenSharingRemoteSession: DesktopSession, AudioCapableSession, ClipboardCapableSession {
+actor ScreenSharingRemoteSession: DesktopSession, AudioCapableSession, ClipboardCapableSession,
+    StatisticsReportingSession {
     nonisolated let id: SessionID
     nonisolated let profileID: ProfileID?
     nonisolated let frameStore = LatestDesktopFrameStore()
@@ -31,6 +33,9 @@ actor ScreenSharingRemoteSession: DesktopSession, AudioCapableSession, Clipboard
     private let configuration: EffectiveConnectionConfiguration
     private let settings: ScreenSharingConfiguration
     private let credentials: any CredentialRepository
+    private let identities: any MacIdentityStore
+    /// The user chose to connect once to a Mac that cannot prove itself.
+    private var skipsIdentityCheck = false
     private let logger = AppLog.logger(.app)
 
     private var machine = SessionStateMachine()
@@ -45,21 +50,29 @@ actor ScreenSharingRemoteSession: DesktopSession, AudioCapableSession, Clipboard
     private var clipboard: (any ClipboardSync)?
     private var latestOffer: RemoteClipboardOffer?
     private(set) var remoteHasText = false
+    private(set) var remoteHasImage = false
 
     private var storedPasswordTried = false
     private var storedCredentialWasRejected = false
     /// The size the surface wants a virtual display to be, in pixels.
     private var desiredSize: (width: Int, height: Int)?
     private var mode: RemoteDesktopCore.SessionMode?
+    private var info: SessionInfo?
+    private var latestStatistics: SessionStatistics?
     private var userEnded = false
+    /// Which connect() an attempt belongs to. Not the generation: answering
+    /// a challenge starts a new one while the same attempt goes on.
+    private var attemptNumber = 0
 
     init(
         id: SessionID = SessionID(),
         configuration: EffectiveConnectionConfiguration,
         settings: ScreenSharingConfiguration,
         credentials: any CredentialRepository,
+        identities: any MacIdentityStore = UserDefaultsMacIdentityStore(),
         desktopSize: (width: Int, height: Int)
     ) {
+        self.identities = identities
         self.id = id
         profileID = configuration.profileID
         self.configuration = configuration
@@ -109,8 +122,9 @@ actor ScreenSharingRemoteSession: DesktopSession, AudioCapableSession, Clipboard
         guard machine.state == .idle || machine.state == .failed else { return }
         userEnded = false
         move(to: .connecting)
-        let generation = machine.generation
-        attempt = Task { await self.run(generation) }
+        attemptNumber += 1
+        let number = attemptNumber
+        attempt = Task { await self.run(number) }
     }
 
     func disconnect(reason: SessionCore.DisconnectReason) async {
@@ -174,7 +188,7 @@ actor ScreenSharingRemoteSession: DesktopSession, AudioCapableSession, Clipboard
 
     // MARK: Connecting
 
-    private func run(_ generation: SessionGeneration) async {
+    private func run(_ number: Int) async {
         let modes: [RemoteDesktopCore.SessionMode] = switch settings.mode {
         case .automatic: [.highPerformance, .standard]
         case .highPerformance: [.highPerformance]
@@ -184,12 +198,15 @@ actor ScreenSharingRemoteSession: DesktopSession, AudioCapableSession, Clipboard
             peer: Endpoint(host: configuration.endpoint.host, port: configuration.endpoint.port))
         let prompts = Prompts(session: self)
         var lastFailure: ConnectionFailure?
-        for (index, mode) in modes.enumerated() {
-            guard !Task.isCancelled, generation == machine.generation else { return }
+        var index = 0
+        while index < modes.count {
+            let mode = modes[index]
+            index += 1
+            guard !Task.isCancelled, number == attemptNumber else { return }
             let request = ConnectionRequest(options: options(for: mode), transport: transport, prompts: prompts)
             do {
                 let session = try await AppleScreenSharingBackend().connect(request)
-                guard !Task.isCancelled, generation == machine.generation, !userEnded else {
+                guard !Task.isCancelled, number == attemptNumber, !userEnded else {
                     await session.disconnect()
                     return
                 }
@@ -197,15 +214,34 @@ actor ScreenSharingRemoteSession: DesktopSession, AudioCapableSession, Clipboard
                 return
             } catch {
                 lastFailure = error
+                if case .identityUnverifiable = error, !skipsIdentityCheck {
+                    // Nothing was sent. Only the user can say whether the Mac changed.
+                    let host = configuration.endpoint.host, port = configuration.endpoint.port
+                    let response = await ask(.unverifiedMac(UnverifiedMacChallenge(
+                        generation: machine.generation, host: host, port: port,
+                        since: identities.record(host: host, port: port)?.since)))
+                    switch response {
+                    case .trustOnce:
+                        skipsIdentityCheck = true
+                    case .trustPersistently:
+                        identities.forget(host: host, port: port)
+                        skipsIdentityCheck = true
+                    default:
+                        fail(with: .userCancelled)
+                        return
+                    }
+                    index = 0
+                    continue
+                }
                 let canFallBack: Bool = switch error {
                 case .modeUnavailable, .busy, .unsupportedServer: true
                 default: false
                 }
-                guard canFallBack, index + 1 < modes.count else { break }
+                guard canFallBack, index < modes.count else { break }
                 logger.info("screen sharing: \(String(describing: mode), privacy: .public) unavailable; trying the next mode")
             }
         }
-        guard generation == machine.generation, !userEnded else { return }
+        guard number == attemptNumber, !userEnded else { return }
         fail(with: lastFailure.map(Self.error) ?? .internalFailure(detail: "no mode to try"))
     }
 
@@ -217,6 +253,11 @@ actor ScreenSharingRemoteSession: DesktopSession, AudioCapableSession, Clipboard
             wantsAudio: mode == .highPerformance && configuration.audioPlayback,
             wantsClipboard: configuration.clipboardPolicy != .disabled,
             clientName: "mRemote")
+        if !skipsIdentityCheck,
+           let known = identities.record(host: configuration.endpoint.host, port: configuration.endpoint.port) {
+            options.requiresServerAuthentication = known.provedIdentity
+            options.requiresEncryption = known.encrypted
+        }
         if mode == .highPerformance, settings.displays == .fitDevice {
             let size = desiredSize ?? initialDesktopSize
             options.displays = .virtual([Self.virtualDisplay(width: size.width, height: size.height)])
@@ -229,6 +270,10 @@ actor ScreenSharingRemoteSession: DesktopSession, AudioCapableSession, Clipboard
     private func adopt(_ session: any RemoteDesktopCore.RemoteSession, mode: RemoteDesktopCore.SessionMode) async {
         remote = session
         self.mode = mode
+        info = session.info
+        identities.remember(MacIdentityRecord(
+            host: configuration.endpoint.host, port: configuration.endpoint.port,
+            provedIdentity: session.info.isServerAuthenticated, encrypted: session.info.isEncrypted))
         storedCredentialWasRejected = false
         compositor.apply(session.layout)
         startDisplayPumps(for: session.layout, of: session)
@@ -311,6 +356,13 @@ actor ScreenSharingRemoteSession: DesktopSession, AudioCapableSession, Clipboard
                 }
             })
         }
+        if statisticsPump == nil, let source = capabilities.statistics.value {
+            statisticsPump = Task { [weak self] in
+                for await statistics in source.statistics() {
+                    await self?.record(statistics)
+                }
+            }
+        }
         if configuration.audioPlayback, let audio = capabilities.audio.value, audioPump == nil {
             let stream = audioStream
             audioPump = Task.detached {
@@ -322,6 +374,41 @@ actor ScreenSharingRemoteSession: DesktopSession, AudioCapableSession, Clipboard
     }
 
     private var audioPump: Task<Void, Never>?
+    private var statisticsPump: Task<Void, Never>?
+
+    private func record(_ statistics: SessionStatistics) {
+        latestStatistics = statistics
+    }
+
+    var connectionStatistics: ConnectionStatistics? {
+        guard let mode else { return nil }
+        var statistics = ConnectionStatistics(
+            mode: mode == .highPerformance ? String(localized: "高パフォーマンス") : String(localized: "標準"),
+            security: info?.securityDescription,
+            videoCodec: latestStatistics?.videoCodec,
+            framesPerSecond: latestStatistics?.framesPerSecond,
+            bitrate: latestStatistics?.bitrate,
+            packetLoss: latestStatistics?.packetLoss,
+            roundTripTime: latestStatistics?.roundTripTime,
+            decodeLatency: latestStatistics?.decodeLatency)
+        statistics.pixelSize = frameStore.desktopSize
+        if !settings.observeOnly, remote?.capabilities.control.unavailableReason == .notPermitted {
+            statistics.note = String(localized: "この Mac は見るだけを許可しています。操作するには、Mac の「システム設定 › 一般 › 共有 › 画面共有」でこのユーザーに操作を許可してください。")
+        }
+        return statistics
+    }
+
+    /// One line for logs and tests: mode, security and the latest figures.
+    var statusReport: String {
+        var parts = [mode.map { "\($0)" } ?? "not connected"]
+        if let info { parts.append(info.securityDescription) }
+        if let statistics = latestStatistics {
+            if let codec = statistics.videoCodec { parts.append(codec) }
+            if let fps = statistics.framesPerSecond { parts.append(String(format: "%.0f fps", fps)) }
+            if let bitrate = statistics.bitrate { parts.append(String(format: "%.1f Mbps", bitrate / 1_000_000)) }
+        }
+        return parts.joined(separator: ", ")
+    }
 
     /// Float32 interleaved in, Int16 interleaved out: the ring's format.
     private nonisolated static func play(_ chunk: AudioChunk, into stream: PCMAudioStream) {
@@ -343,6 +430,7 @@ actor ScreenSharingRemoteSession: DesktopSession, AudioCapableSession, Clipboard
         latestOffer = offer
         let hasText = offer.typeIdentifiers.contains { $0.contains("text") }
         remoteHasText = hasText
+        remoteHasImage = offer.typeIdentifiers.contains { Self.imageTypes.contains($0) }
         emit(.clipboardChanged(hasRemoteText: hasText))
     }
 
@@ -379,11 +467,15 @@ actor ScreenSharingRemoteSession: DesktopSession, AudioCapableSession, Clipboard
         pumps.removeAll()
         audioPump?.cancel()
         audioPump = nil
+        statisticsPump?.cancel()
+        statisticsPump = nil
+        latestStatistics = nil
         for pump in displayPumps.values { pump.cancel() }
         displayPumps.removeAll()
         clipboard = nil
         latestOffer = nil
         remoteHasText = false
+        remoteHasImage = false
         let session = remote
         remote = nil
         mode = nil
@@ -492,6 +584,41 @@ actor ScreenSharingRemoteSession: DesktopSession, AudioCapableSession, Clipboard
         }
     }
 
+    /// What a Mac puts on its pasteboard for a picture, best first.
+    private static let imageTypes = ["public.png", "public.tiff", "public.jpeg", "public.heic"]
+
+    func offerClipboardImage(png: Data?, dib: Data?) async throws {
+        guard let clipboard else { throw ClipboardTransferError.unavailable }
+        guard let png else { throw ClipboardTransferError.unsupportedContent }
+        // TIFF as well: some Mac apps paste only that.
+        var representations = ["public.png": png]
+        if let tiff = ClipboardImageConversion.convert(png, to: "public.tiff") { representations["public.tiff"] = tiff }
+        do {
+            try await clipboard.sendToRemote([ClipboardItem(representations: representations)])
+        } catch {
+            throw ClipboardTransferError.failed
+        }
+    }
+
+    func fetchRemoteClipboardImage() async throws -> RemoteClipboardImage {
+        guard let offer = latestOffer else { throw ClipboardTransferError.nothingToCopy }
+        let items: [ClipboardItem]
+        do {
+            items = try await offer.load()
+        } catch {
+            throw ClipboardTransferError.failed
+        }
+        for item in items {
+            if let png = item.representations["public.png"] { return .png(png) }
+            for type in Self.imageTypes.dropFirst() {
+                if let data = item.representations[type], let png = ClipboardImageConversion.convert(data, to: "public.png") {
+                    return .png(png)
+                }
+            }
+        }
+        throw ClipboardTransferError.nothingToCopy
+    }
+
     func fetchRemoteClipboardText() async throws -> String {
         guard let offer = latestOffer else { throw ClipboardTransferError.nothingToCopy }
         let items: [ClipboardItem]
@@ -529,5 +656,17 @@ struct ScreenSharingSessionFactory: RemoteSessionFactory {
         // nativeBounds is portrait; the desktop is usually wide.
         return (Int(max(bounds.width, bounds.height)), Int(min(bounds.width, bounds.height)))
         #endif
+    }
+}
+
+/// One image format to another, through ImageIO.
+enum ClipboardImageConversion {
+    static func convert(_ data: Data, to type: String) -> Data? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        let output = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(output, type as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, nil)
+        return CGImageDestinationFinalize(destination) ? output as Data : nil
     }
 }

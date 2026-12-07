@@ -422,6 +422,10 @@ struct SessionMenuSheet: View {
 
                 macExtensionsSection
 
+                if model.reportsStatistics {
+                    ConnectionStatisticsSection(model: model)
+                }
+
                 if model.transportSecurity != nil || model.isUsingLegacySecurity || model.allowsLegacySecurity {
                     Section("接続") {
                         if let security = model.transportSecurity {
@@ -703,5 +707,54 @@ struct SessionStateBadge: View {
         case .failed: return .red
         default: return .secondary
         }
+    }
+}
+
+/// The connection's figures, read again every second while the menu is up.
+struct ConnectionStatisticsSection: View {
+    let model: SessionWorkspaceModel
+    @State private var statistics: ConnectionStatistics?
+
+    var body: some View {
+        Section("通信状況") {
+            if let statistics {
+                if let note = statistics.note {
+                    Label(note, systemImage: "eye").font(.footnote).foregroundStyle(.orange)
+                }
+                if let mode = statistics.mode { LabeledContent("モード", value: mode) }
+                if let codec = statistics.videoCodec { LabeledContent("映像", value: codec) }
+                if let size = statistics.pixelSize { LabeledContent("解像度", value: "\(size.width)×\(size.height)") }
+                if let fps = statistics.framesPerSecond {
+                    LabeledContent("フレームレート", value: String(format: "%.0f fps", fps))
+                }
+                if let bitrate = statistics.bitrate {
+                    LabeledContent("受信", value: Formatting.bitrate(Int(bitrate / 1_000)))
+                }
+                if let loss = statistics.packetLoss {
+                    LabeledContent("パケットロス", value: String(format: "%.1f %%", loss * 100))
+                }
+                if let rtt = statistics.roundTripTime {
+                    LabeledContent("往復時間", value: Self.milliseconds(rtt))
+                }
+                if let decode = statistics.decodeLatency {
+                    LabeledContent("デコード", value: Self.milliseconds(decode))
+                }
+                if let security = statistics.security { LabeledContent("暗号化", value: security) }
+            } else {
+                Text("計測中…").foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityIdentifier("session-statistics")
+        .task {
+            while !Task.isCancelled {
+                statistics = await model.connectionStatistics()
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    private static func milliseconds(_ duration: Duration) -> String {
+        let value = Double(duration.components.seconds) * 1_000 + Double(duration.components.attoseconds) / 1e15
+        return String(format: "%.0f ms", value)
     }
 }

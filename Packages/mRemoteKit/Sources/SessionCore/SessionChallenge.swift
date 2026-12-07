@@ -16,6 +16,8 @@ public enum SessionChallenge: Hashable, Sendable {
     /// Screen Sharing: someone else is signed in to the Mac; ask them to
     /// share their screen, or sign in to a session of one's own.
     case macSession(MacSessionChallenge)
+    /// Screen Sharing: a Mac that proved its identity before cannot now.
+    case unverifiedMac(UnverifiedMacChallenge)
 
     public var id: ChallengeID {
         switch self {
@@ -26,6 +28,7 @@ public enum SessionChallenge: Hashable, Sendable {
         case .keyPassphrase(let challenge): return challenge.id
         case .tmuxSession(let challenge): return challenge.id
         case .macSession(let challenge): return challenge.id
+        case .unverifiedMac(let challenge): return challenge.id
         }
     }
 }
@@ -63,6 +66,26 @@ public struct MacSessionChallenge: Hashable, Sendable {
         self.consoleUser = consoleUser
         self.choices = choices
         self.previousRequestDeclined = previousRequestDeclined
+    }
+}
+
+/// A Mac whose earlier connections proved it holds the account's password
+/// (Apple's SRP login) now offers only logins that prove nothing, or is not
+/// a Mac. Nothing has been sent to it. `.trustOnce` connects this time
+/// anyway; `.trustPersistently` also forgets what it showed before.
+public struct UnverifiedMacChallenge: Hashable, Sendable {
+    public let id: ChallengeID
+    public let generation: SessionGeneration
+    public let host: String
+    public let port: UInt16
+    public let since: Date?
+
+    public init(id: ChallengeID = ChallengeID(), generation: SessionGeneration, host: String, port: UInt16, since: Date?) {
+        self.id = id
+        self.generation = generation
+        self.host = host
+        self.port = port
+        self.since = since
     }
 }
 

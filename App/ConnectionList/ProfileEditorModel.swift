@@ -15,6 +15,8 @@ final class ProfileEditorModel: Identifiable {
         /// A new profile filled in from a `.rdp` file or an `rdp://` link,
         /// with the settings it named that this app does not carry out.
         case importing(ConnectionProfile, unsupported: [String])
+        /// A new profile for a computer found nearby (Bonjour).
+        case found(ConnectionProfile)
     }
 
     nonisolated let id = UUID()
@@ -109,6 +111,8 @@ final class ProfileEditorModel: Identifiable {
     /// Shown above the form for an import.
     let unsupportedImportSettings: [String]
     let isImport: Bool
+    /// Filled in from a computer found nearby.
+    private(set) var isFoundNearby = false
 
     init(mode: Mode, password: String? = nil) {
         switch mode {
@@ -128,8 +132,13 @@ final class ProfileEditorModel: Identifiable {
             clipboardPolicy = .inherit
             scrollDirection = .inherit
             resolutionPolicy = .inherit
-        case .edit(let profile), .importing(let profile, _):
-            if case .importing(_, let unsupported) = mode {
+        case .edit(let profile), .importing(let profile, _), .found(let profile):
+            if case .found = mode {
+                existing = nil
+                unsupportedImportSettings = []
+                isImport = true
+                isFoundNearby = true
+            } else if case .importing(_, let unsupported) = mode {
                 existing = nil
                 unsupportedImportSettings = unsupported
                 isImport = true

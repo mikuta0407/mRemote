@@ -1,3 +1,4 @@
+import CoreVideo
 import Foundation
 
 /// A rectangle in remote desktop pixels. Deliberately integral: every value
@@ -34,7 +35,33 @@ public struct PixelRect: Hashable, Sendable {
     }
 }
 
-/// One BGRA8 surface already copied out of the protocol layer.
+/// A decoded picture already in an IOSurface (32BGRA), handed over as it is
+/// so the renderer can copy it on the GPU instead of through memory.
+/// Immutable once handed over: the decoder makes a new buffer per picture.
+public final class DesktopSurface: @unchecked Sendable {
+    public let pixelBuffer: CVPixelBuffer
+
+    public init?(_ pixelBuffer: CVPixelBuffer) {
+        guard CVPixelBufferGetPixelFormatType(pixelBuffer) == kCVPixelFormatType_32BGRA,
+              CVPixelBufferGetIOSurface(pixelBuffer) != nil else { return nil }
+        self.pixelBuffer = pixelBuffer
+    }
+
+    public var width: Int { CVPixelBufferGetWidth(pixelBuffer) }
+    public var height: Int { CVPixelBufferGetHeight(pixelBuffer) }
+
+    /// The bytes, for what has no GPU (thumbnails). A copy.
+    public func copyPixels() -> (data: Data, bytesPerRow: Int)? {
+        guard CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly) == kCVReturnSuccess else { return nil }
+        defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(pixelBuffer) else { return nil }
+        let stride = CVPixelBufferGetBytesPerRow(pixelBuffer)
+        return (Data(bytes: base, count: stride * height), stride)
+    }
+}
+
+/// One BGRA8 surface already copied out of the protocol layer, or (with
+/// `surface`) a decoded picture still on the GPU's side.
 ///
 /// An empty `dirtyRectangles` means the whole surface is damaged. That is the
 /// only encoding of "everything changed": a renderer that cannot tell which
@@ -45,6 +72,9 @@ public struct DesktopFrame: Sendable {
     public let height: Int
     public let bytesPerRow: Int
     public let pixels: Data
+    /// When set, the pixels are here instead and `pixels` is empty; the
+    /// surface covers the whole desktop.
+    public let surface: DesktopSurface?
     public let dirtyRectangles: [PixelRect]
     /// The connection attempt this surface belongs to. A frame carrying an
     /// older generation belongs to a connection that has already ended.
@@ -63,12 +93,14 @@ public struct DesktopFrame: Sendable {
         dirtyRectangles: [PixelRect],
         generation: SessionGeneration,
         surfaceGeneration: UInt64,
-        frameID: UInt64
+        frameID: UInt64,
+        surface: DesktopSurface? = nil
     ) {
         self.width = width
         self.height = height
         self.bytesPerRow = bytesPerRow
         self.pixels = pixels
+        self.surface = surface
         self.dirtyRectangles = dirtyRectangles
         self.generation = generation
         self.surfaceGeneration = surfaceGeneration
@@ -101,7 +133,8 @@ public struct DesktopFrame: Sendable {
             dirtyRectangles: dirtyRectangles,
             generation: generation,
             surfaceGeneration: surfaceGeneration,
-            frameID: frameID
+            frameID: frameID,
+            surface: surface
         )
     }
 }
@@ -163,7 +196,9 @@ public enum DesktopFrameValidator {
             width: frame.width,
             height: frame.height,
             bytesPerRow: frame.bytesPerRow,
-            byteCount: frame.pixels.count,
+            // A surface is checked for its size instead of its bytes.
+            byteCount: frame.surface.map { $0.width == frame.width && $0.height == frame.height
+                ? frame.bytesPerRow * frame.height : 0 } ?? frame.pixels.count,
             dirtyRectangles: frame.dirtyRectangles
         )
     }

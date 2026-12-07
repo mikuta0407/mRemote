@@ -10,14 +10,17 @@ enum SessionThumbnail {
     static let maximumWidth: CGFloat = 480
 
     static func make(from frame: DesktopFrame) -> UIImage? {
+        let copied = frame.surface?.copyPixels()
+        let bytes = copied?.data ?? frame.pixels
+        let bytesPerRow = copied?.bytesPerRow ?? frame.bytesPerRow
         guard frame.width > 0, frame.height > 0,
-              let provider = CGDataProvider(data: frame.pixels as CFData),
+              let provider = CGDataProvider(data: bytes as CFData),
               let full = CGImage(
                 width: frame.width,
                 height: frame.height,
                 bitsPerComponent: 8,
                 bitsPerPixel: 32,
-                bytesPerRow: frame.bytesPerRow,
+                bytesPerRow: bytesPerRow,
                 space: CGColorSpaceCreateDeviceRGB(),
                 bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue
                     | CGBitmapInfo.byteOrder32Little.rawValue),
