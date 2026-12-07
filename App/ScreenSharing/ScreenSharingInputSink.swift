@@ -231,8 +231,16 @@ final class ScreenSharingInputSink: MacInputSink, @unchecked Sendable {
         case .rotate: kind = .rotate(input.value)
         case .smartZoom: kind = .smartMagnify
         case .dockHorizontal, .dockVertical:
-            // The Mac's own swipes between spaces take the Dock's protocol,
-            // which Screen Sharing does not carry; shortcuts do instead.
+            // The Dock's own swipe does not travel over Screen Sharing; the
+            // shortcut that does the same goes when the swipe ends.
+            guard input.phase == .ended, abs(input.value) >= 0.15 else { return }
+            let horizontal = input.kind == .dockHorizontal
+            // Positive is the fingers moving left (up): as MacSwipeDirection.
+            let arrow: UInt16 = horizontal ? (input.value > 0 ? 0x4F : 0x50) : (input.value > 0 ? 0x52 : 0x51)
+            send(KeyboardInput(usage: 0xE0, transition: .down))
+            send(KeyboardInput(usage: arrow, transition: .down))
+            send(KeyboardInput(usage: arrow, transition: .up))
+            send(KeyboardInput(usage: 0xE0, transition: .up))
             return
         }
         deliver(.gesture(GestureEvent(

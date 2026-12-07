@@ -131,5 +131,21 @@ final class ScreenSharingAdapterTests: XCTestCase {
         XCTAssertEqual(frame.dirtyRectangles, [SessionCore.PixelRect(x: 2, y: 1, width: 3, height: 2)])
         XCTAssertNoThrow(try DesktopFrameValidator.validate(frame))
     }
+
+    func testASwipeFollowingTheFingersEndsAsItsShortcut() {
+        let recorder = Recorder()
+        let geometry = ScreenSharingGeometry()
+        _ = geometry.apply(layout([(1, .init(x: 0, y: 0, width: 100, height: 100))]))
+        let sink = ScreenSharingInputSink(geometry: geometry, keyboardLayout: .us)
+        sink.setTarget(recorder)
+        recorder.events.removeAll()
+        sink.send(macGesture: MacGestureInput(kind: .dockHorizontal, phase: .began, value: 0.1))
+        sink.send(macGesture: MacGestureInput(kind: .dockHorizontal, phase: .ended, value: 0.6))
+        let keys = recorder.events.compactMap { event -> String? in
+            guard case .key(let key) = event, let code = key.key else { return nil }
+            return "\(key.phase == .down ? "+" : "-")\(String(code.rawValue, radix: 16))"
+        }
+        XCTAssertEqual(keys, ["+e0", "+4f", "-4f", "-e0"], "fingers left: ⌃→, the Space to the right")
+    }
 }
 
