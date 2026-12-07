@@ -131,4 +131,26 @@ final class ProfileSyncTests: XCTestCase {
         let orphaned = try await b.repository.applySynced(plan)
         XCTAssertEqual(orphaned, [credential])
     }
+
+    func testOnlyAScreenSharingProfileIsWrittenForTheNewerApp() async throws {
+        var cloud: [String: Data] = [:]
+        let a = try await Device()
+        let desk = profile("desk")
+        var mac = profile("mac")
+        mac.configuration = .screenSharing(ScreenSharingConfiguration(mode: .highPerformance, curtain: true))
+        try await a.repository.upsert(desk)
+        try await a.repository.upsert(mac)
+        try await a.sync(&cloud, now: t0)
+
+        let decoder = ProfileSync.makeDecoder()
+        let schemas = try cloud.values.map { try decoder.decode(ProfileSync.Envelope.self, from: $0) }
+            .reduce(into: [String: Int]()) { $0[$1.profile?.displayName ?? ""] = $1.schema }
+        XCTAssertEqual(schemas["desk"], SchemaVersion.v5.rawValue, "a 0.6 app on another device still syncs it")
+        XCTAssertEqual(schemas["mac"], SchemaVersion.v6.rawValue)
+
+        let b = try await Device()
+        try await b.sync(&cloud, now: t0 + 1)
+        await AsyncAssertEqual(await b.repository.profile(id: mac.id)?.configuration.screenSharing?.curtain, true)
+    }
 }
+

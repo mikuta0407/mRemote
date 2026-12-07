@@ -28,8 +28,18 @@ public struct SchemaVersion: RawRepresentable, Hashable, Comparable, Sendable, C
     /// Adds `SSHConfiguration.jumpProfileID` (ProxyJump). A v4 build would
     /// drop the reference when it next saves, so it refuses the store.
     public static let v5 = SchemaVersion(5)
+    /// Adds Screen Sharing profiles. A v5 build would fail to decode one and
+    /// call the store malformed, so it refuses the store instead.
+    public static let v6 = SchemaVersion(6)
     /// The version this build writes.
-    public static let current = v5
+    public static let current = v6
+
+    /// The oldest version that can read `profile`: synced entries are
+    /// written at it, so an older app on another device keeps syncing every
+    /// profile it understands and leaves only the others alone.
+    public static func required(for profile: ConnectionProfile) -> SchemaVersion {
+        profile.protocolKind == .screenSharing ? v6 : v5
+    }
 }
 
 /// One step of the upgrade path. Steps are single-version so the chain can be
@@ -62,6 +72,7 @@ public struct SchemaMigrator: Sendable {
         AddTerminalDefaultsMigration(),
         AddProxiesMigration(),
         AddJumpHostsMigration(),
+        AddScreenSharingMigration(),
     ]
 
     public init(
@@ -197,6 +208,21 @@ public struct AddProxiesMigration: SchemaMigration {
 public struct AddJumpHostsMigration: SchemaMigration {
     public let source = SchemaVersion.v4
     public let destination = SchemaVersion.v5
+
+    public init() {}
+
+    public func migrate(_ document: JSONValue) throws -> JSONValue {
+        guard document.objectValue != nil else {
+            throw StoreError.malformedDocument(detail: "the document is not an object")
+        }
+        return document
+    }
+}
+
+/// v5 -> v6: profiles may be Screen Sharing ones; nothing existing changes.
+public struct AddScreenSharingMigration: SchemaMigration {
+    public let source = SchemaVersion.v5
+    public let destination = SchemaVersion.v6
 
     public init() {}
 

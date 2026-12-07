@@ -61,11 +61,14 @@ public enum ProtocolKind: String, Hashable, Sendable, Codable, CaseIterable {
     /// Phase 8 (docs/ssh-design.md). Added without changing the list query or
     /// the common columns above.
     case ssh
+    /// A Mac's Screen Sharing (schema v6). Connects on iOS 26 and later.
+    case screenSharing
 
     public var defaultPort: UInt16 {
         switch self {
         case .rdp: return 3389
         case .ssh: return SSHConfiguration.defaultPort
+        case .screenSharing: return ScreenSharingConfiguration.defaultPort
         }
     }
 }
@@ -73,11 +76,13 @@ public enum ProtocolKind: String, Hashable, Sendable, Codable, CaseIterable {
 public enum ProtocolConfiguration: Hashable, Sendable, Codable {
     case rdp(RDPConfiguration)
     case ssh(SSHConfiguration)
+    case screenSharing(ScreenSharingConfiguration)
 
     public var kind: ProtocolKind {
         switch self {
         case .rdp: return .rdp
         case .ssh: return .ssh
+        case .screenSharing: return .screenSharing
         }
     }
 
@@ -88,6 +93,11 @@ public enum ProtocolConfiguration: Hashable, Sendable, Codable {
 
     public var ssh: SSHConfiguration? {
         if case .ssh(let configuration) = self { return configuration }
+        return nil
+    }
+
+    public var screenSharing: ScreenSharingConfiguration? {
+        if case .screenSharing(let configuration) = self { return configuration }
         return nil
     }
 }

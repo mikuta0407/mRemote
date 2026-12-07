@@ -13,6 +13,9 @@ public enum SessionChallenge: Hashable, Sendable {
     case keyPassphrase(KeyPassphraseChallenge)
     /// SSH: the host has tmux sessions; go back into one, start one, or not.
     case tmuxSession(TmuxSessionChallenge)
+    /// Screen Sharing: someone else is signed in to the Mac; ask them to
+    /// share their screen, or sign in to a session of one's own.
+    case macSession(MacSessionChallenge)
 
     public var id: ChallengeID {
         switch self {
@@ -22,7 +25,44 @@ public enum SessionChallenge: Hashable, Sendable {
         case .keyboardInteractive(let challenge): return challenge.id
         case .keyPassphrase(let challenge): return challenge.id
         case .tmuxSession(let challenge): return challenge.id
+        case .macSession(let challenge): return challenge.id
         }
+    }
+}
+
+/// What to do on a Mac someone else is signed in to.
+public enum MacSessionChoice: String, Hashable, Sendable, CaseIterable {
+    /// Ask the person at the Mac to share their screen.
+    case shareScreen
+    /// A session of this account's own, beside theirs.
+    case ownSession
+}
+
+public struct MacSessionChallenge: Hashable, Sendable {
+    public let id: ChallengeID
+    public let generation: SessionGeneration
+    public let host: String
+    /// The account signed in at the Mac.
+    public let consoleUser: String
+    /// What the Mac allows, in the order to offer them.
+    public let choices: [MacSessionChoice]
+    /// The person at the Mac declined the last request.
+    public let previousRequestDeclined: Bool
+
+    public init(
+        id: ChallengeID = ChallengeID(),
+        generation: SessionGeneration,
+        host: String,
+        consoleUser: String,
+        choices: [MacSessionChoice],
+        previousRequestDeclined: Bool = false
+    ) {
+        self.id = id
+        self.generation = generation
+        self.host = host
+        self.consoleUser = consoleUser
+        self.choices = choices
+        self.previousRequestDeclined = previousRequestDeclined
     }
 }
 
@@ -313,6 +353,7 @@ public enum ChallengeResponse: Hashable, Sendable {
     case keyboardInteractive(answers: [String])
     case passphrase(String, save: Bool)
     case tmux(TmuxChoice)
+    case macSession(MacSessionChoice)
     case cancel
 }
 

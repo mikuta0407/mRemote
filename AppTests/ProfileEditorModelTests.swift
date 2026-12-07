@@ -182,4 +182,34 @@ final class ProfileEditorModelTests: XCTestCase {
         XCTAssertEqual(Formatting.resolutionLabel(.fixed(width: 1_366, height: 768)), "1366×768（16:9）")
         XCTAssertEqual(Formatting.resolutionLabel(.fixed(width: 1_280, height: 768)), "1280×768")
     }
+
+    func testAScreenSharingProfileKeepsItsSettingsAndGoesDirect() throws {
+        let model = ProfileEditorModel(mode: .create)
+        model.protocolKind = .screenSharing
+        model.host = "mac.local"
+        model.username = " taro "
+        model.screenSharing.mode = .standard
+        model.screenSharing.curtain = true
+        model.keyboardLayout = .explicit(.us)
+        model.proxyID = ProxyID()
+        let profile = try XCTUnwrap(model.makeProfile())
+        XCTAssertEqual(profile.endpoint.port, 5900)
+        XCTAssertEqual(profile.account.username, "taro")
+        XCTAssertNil(profile.proxyID, "its media cannot go through a proxy")
+        let saved = try XCTUnwrap(profile.configuration.screenSharing)
+        XCTAssertEqual(saved.mode, .standard)
+        XCTAssertTrue(saved.curtain)
+        XCTAssertEqual(saved.keyboardLayout, .explicit(.us))
+
+        let reopened = ProfileEditorModel(mode: .edit(profile))
+        XCTAssertEqual(reopened.protocolKind, .screenSharing)
+        XCTAssertEqual(reopened.portText, "")
+        XCTAssertEqual(reopened.keyboardLayout, .explicit(.us))
+        XCTAssertTrue(reopened.screenSharing.curtain)
+
+        let effective = EffectiveProfileResolver().resolve(profile: profile, globalSettings: GlobalSettings())
+        XCTAssertEqual(effective.protocolKind, .screenSharing)
+        XCTAssertEqual(effective.keyboardLayout, .us)
+    }
 }
+

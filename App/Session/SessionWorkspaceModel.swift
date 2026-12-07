@@ -1059,10 +1059,10 @@ final class SessionWorkspaceModel: Identifiable, Hashable {
         password: String,
         save: Bool
     ) async {
-        // SSH keeps it until the server has accepted it (docs/ssh-design.md
-        // 7.3): a mistyped password saved now would be sent, and rejected,
-        // on every later connect.
-        if configuration.protocolKind == .ssh {
+        // SSH and Screen Sharing keep it until the server has accepted it
+        // (docs/ssh-design.md 7.3): a mistyped password saved now would be
+        // sent, and rejected, on every later connect.
+        if configuration.protocolKind != .rdp {
             credentialToSaveOnConnect = save && !password.isEmpty
                 ? PendingCredential(username: username, domain: domain, password: password) : nil
         } else if save, !password.isEmpty, let profileID = configuration.profileID {

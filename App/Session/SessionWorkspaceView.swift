@@ -170,6 +170,9 @@ struct SessionWorkspaceView: View {
                 onTmux: { choice in
                     Task { await model.answer(.tmux(choice)) }
                 },
+                onMacSession: { choice in
+                    Task { await model.answer(.macSession(choice)) }
+                },
                 asksForDomain: model.configuration.protocolKind == .rdp,
                 onCancel: {
                     Task { await model.answer(.cancel) }

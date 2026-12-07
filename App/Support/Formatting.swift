@@ -13,6 +13,12 @@ enum Formatting {
             let user = profile.account.username.map { $0.isEmpty ? "" : "\($0)@" } ?? ""
             return "SSH ・ \(user)\(host)"
         }
+        if profile.protocolKind == .screenSharing {
+            let host = profile.endpoint.port == ScreenSharingConfiguration.defaultPort
+                ? profile.endpoint.host : "\(profile.endpoint.host):\(profile.endpoint.port)"
+            let user = profile.account.username.map { $0.isEmpty ? "" : "\($0) @ " } ?? ""
+            return String(localized: "画面共有 ・ \(user)\(host)")
+        }
         guard let username = profile.account.username, !username.isEmpty else {
             return endpoint(profile.endpoint)
         }
@@ -116,6 +122,7 @@ enum Formatting {
     /// What went wrong and what to try, in that order. Technical detail
     /// from the backend stays in English and goes last, for reports.
     static func errorLabel(_ error: RemoteSessionError, protocolKind: ProtocolKind) -> String {
+        if protocolKind == .screenSharing { return screenSharingErrorLabel(error) }
         guard protocolKind == .ssh else { return errorLabel(error) }
         switch error {
         case .jumpHost(let name, let underlying?):
@@ -130,6 +137,28 @@ enum Formatting {
             return String(localized: "サーバーと共通の暗号方式がありません。サーバーが古い方式（SHA-1、DSA、CBC など）しか受け付けていない可能性があります。サーバーの OpenSSH を更新してください。")
         case .authenticationFailed:
             return String(localized: "サインインできませんでした。ユーザー名と、鍵・パスワードを確認してください。鍵を使う場合は、公開鍵がサーバーの ~/.ssh/authorized_keys に登録されている必要があります。")
+        default:
+            return errorLabel(error)
+        }
+    }
+
+    /// A Mac's Screen Sharing (docs/screen-sharing-design.md).
+    static func screenSharingErrorLabel(_ error: RemoteSessionError) -> String {
+        switch error {
+        case .connectionRefused:
+            return String(localized: "Mac に接続できませんでした。Mac の「システム設定 › 一般 › 共有」で「画面共有」がオンになっているか、ホスト名とポート（通常 5900）を確認してください。")
+        case .connectionTimedOut:
+            return String(localized: "応答がないまま時間切れになりました。Mac がスリープしていないか、ネットワークとファイアウォールで画面共有（TCP 5900）が許可されているかを確認してください。")
+        case .authenticationFailed:
+            return String(localized: "サインインできませんでした。Mac にログインするときのユーザー名とパスワードを確認してください。")
+        case .accountRestricted:
+            return String(localized: "このアカウントは画面共有を許可されていません。Mac の画面共有の設定で、このユーザーにアクセスを許可してください。")
+        case .securityNegotiationFailed:
+            return String(localized: "相手が Mac の画面共有ではないか、このアプリが対応していない方式です。")
+        case .certificateRejected:
+            return String(localized: "相手がこの Mac であることを確かめられなかったため、パスワードを送らずに中止しました。")
+        case .internalFailure:
+            return String(localized: "高パフォーマンスモードで接続できませんでした。標準モードで接続するか、Mac とこの端末の間で UDP 5900〜5902 が通るかを確認してください。")
         default:
             return errorLabel(error)
         }

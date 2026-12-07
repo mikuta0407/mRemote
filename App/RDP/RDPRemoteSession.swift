@@ -251,7 +251,7 @@ actor RDPRemoteSession: DesktopSession, AudioCapableSession, ClipboardCapableSes
                 emit(.stateChanged(machine.state, generation: machine.generation))
             }
 
-        case .keyboardInteractive, .passphrase, .tmux:
+        case .keyboardInteractive, .passphrase, .tmux, .macSession:
             // SSH answers; an RDP session never asks these.
             throw StaleChallengeError(challengeID: challengeID)
         }

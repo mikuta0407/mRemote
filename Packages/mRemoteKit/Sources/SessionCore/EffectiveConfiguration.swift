@@ -30,8 +30,14 @@ public struct EffectiveConnectionConfiguration: Hashable, Sendable {
     public let ssh: EffectiveSSHSettings?
     /// The proxy the connection goes through; nil for a direct one.
     public let proxy: ProxyServer?
+    /// Set for a Mac's Screen Sharing, which takes the desktop settings
+    /// above from the global defaults and ignores the RDP-only ones.
+    public let screenSharing: ScreenSharingConfiguration?
 
-    public var protocolKind: ProtocolKind { ssh == nil ? .rdp : .ssh }
+    public var protocolKind: ProtocolKind {
+        if ssh != nil { return .ssh }
+        return screenSharing == nil ? .rdp : .screenSharing
+    }
 
     public init(
         profileID: ProfileID?,
@@ -55,7 +61,8 @@ public struct EffectiveConnectionConfiguration: Hashable, Sendable {
         remotePlatform: RemotePlatform = .standard,
         streamQuality: StreamQuality = .automatic,
         ssh: EffectiveSSHSettings? = nil,
-        proxy: ProxyServer? = nil
+        proxy: ProxyServer? = nil,
+        screenSharing: ScreenSharingConfiguration? = nil
     ) {
         self.profileID = profileID
         self.displayName = displayName
@@ -79,6 +86,7 @@ public struct EffectiveConnectionConfiguration: Hashable, Sendable {
         self.streamQuality = streamQuality
         self.ssh = ssh
         self.proxy = proxy
+        self.screenSharing = screenSharing
     }
 
     /// An SSH connection's last jump host, reached through the ones before
@@ -96,7 +104,7 @@ public struct EffectiveConnectionConfiguration: Hashable, Sendable {
             scrollDirection: scrollDirection, reconnectPolicy: reconnectPolicy, securityPolicy: securityPolicy,
             gateway: gateway, sharedFolder: sharedFolder, remoteApp: remoteApp,
             redirectsMicrophone: redirectsMicrophone, prefersH264: prefersH264, remotePlatform: remotePlatform,
-            streamQuality: streamQuality, ssh: ssh, proxy: proxy)
+            streamQuality: streamQuality, ssh: ssh, proxy: proxy, screenSharing: screenSharing)
     }
 
     /// Eisu/Kana to Muhenkan/Henkan is only promised for the Japanese layout,
@@ -124,9 +132,19 @@ public struct EffectiveProfileResolver: Sendable {
     ) -> EffectiveConnectionConfiguration {
         let proxy = profile.proxyID.flatMap { id in proxies.first { $0.id == id } }
         let rdp: RDPConfiguration
+        var screenSharing: ScreenSharingConfiguration?
         switch profile.configuration {
         case .rdp(let configuration):
             rdp = configuration
+        case .screenSharing(let configuration):
+            // The desktop settings that both have; the rest stay defaults.
+            var shared = RDPConfiguration()
+            shared.audioPlayback = configuration.audioPlayback
+            shared.clipboardPolicy = configuration.clipboardPolicy
+            shared.keyboardLayout = configuration.keyboardLayout
+            shared.scrollDirection = configuration.scrollDirection
+            rdp = shared
+            screenSharing = configuration
         case .ssh(let ssh):
             var chain: [EffectiveConnectionConfiguration] = []
             var seen: Set<ProfileID> = [profile.id]
@@ -170,7 +188,8 @@ public struct EffectiveProfileResolver: Sendable {
             prefersH264: rdp.prefersH264,
             remotePlatform: rdp.remotePlatform,
             streamQuality: rdp.preferredStreamQuality,
-            proxy: proxy
+            proxy: proxy,
+            screenSharing: screenSharing
         )
     }
 }

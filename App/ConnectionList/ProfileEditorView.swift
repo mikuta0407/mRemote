@@ -30,9 +30,14 @@ struct ProfileEditorView: View {
                         Picker("種類", selection: $model.protocolKind) {
                             Text(verbatim: "RDP").tag(ProtocolKind.rdp)
                             Text(verbatim: "SSH").tag(ProtocolKind.ssh)
+                            Text("画面共有").tag(ProtocolKind.screenSharing)
                         }
                         .pickerStyle(.segmented)
                         .accessibilityIdentifier("profile-protocol-picker")
+                    } footer: {
+                        if model.protocolKind == .screenSharing {
+                            Text("Mac の「画面共有」に Apple のプロトコルで接続します。")
+                        }
                     }
                 }
                 Section(String(localized: "profile-editor.section.computer", defaultValue: "接続先")) {
@@ -53,7 +58,7 @@ struct ProfileEditorView: View {
                 if model.protocolKind == .ssh {
                     jumpSection
                 }
-                if model.protocolKind != .ssh || model.jumpProfileID == nil {
+                if model.protocolKind == .rdp || (model.protocolKind == .ssh && model.jumpProfileID == nil) {
                     proxySection
                 }
 
@@ -66,6 +71,8 @@ struct ProfileEditorView: View {
 
                 if model.protocolKind == .ssh {
                     SSHProfileSections(model: model)
+                } else if model.protocolKind == .screenSharing {
+                    ScreenSharingProfileSections(model: model)
                 } else {
                 Section("資格情報") {
                     TextField("ユーザー名", text: $model.username)

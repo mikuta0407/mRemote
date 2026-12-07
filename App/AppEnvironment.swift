@@ -127,10 +127,24 @@ final class AppEnvironment {
             factories: SessionFactoryRegistry(factories: [
                 RDPSessionFactory(credentials: credentials, trust: trust),
                 SSHSessionFactory(credentials: credentials, knownHosts: knownHosts, keys: sshKeys),
-            ])
+            ] + screenSharingFactories(credentials: credentials))
         )
         if !Platform.isMac { environment.iCloudSync = ICloudSync() }
         return environment
+    }
+
+    /// A Mac's Screen Sharing, where the system can run Marionette's code.
+    private static func screenSharingFactories(credentials: any CredentialRepository) -> [any RemoteSessionFactory] {
+        if #available(iOS 26.0, macCatalyst 26.0, *) {
+            return [ScreenSharingSessionFactory(credentials: credentials)]
+        }
+        return []
+    }
+
+    /// Whether this device can connect to a Mac's Screen Sharing.
+    static var supportsScreenSharing: Bool {
+        if #available(iOS 26.0, macCatalyst 26.0, *) { return true }
+        return false
     }
 
     func start() async {

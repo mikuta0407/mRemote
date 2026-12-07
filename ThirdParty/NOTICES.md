@@ -15,6 +15,14 @@ The Phase 0 native binary contains code from the following projects:
   license. Built from the commit in `config/dependencies/libssh2.lock` into `mRemoteSSH.xcframework`.
 - SwiftTerm, Copyright (c) Miguel de Icaza and contributors, licensed under the MIT license. Linked
   as a Swift package, version 1.20.0.
+- Marionette (Apple Screen Sharing protocol: `Packages/ScreenSharingKit`), Copyright (c) 2026
+  Turing Software, LLC, licensed under Apache-2.0. Only its Apache-2.0 packages are used (none of
+  its GPL code); every declaration is marked for iOS 26 by `scripts/vendor-marionette.sh`. Its own
+  notice, which credits remotex and rootshell-vnc (MIT), is in `licenses/Marionette-NOTICE.txt`.
+- libsrtp, Copyright (c) 2001-2017 Cisco Systems, Inc., licensed under the BSD-3-Clause license.
+  Compiled from source in `Packages/ScreenSharingKit`.
+- BigInt, Copyright (c) 2016-2017 Károly Lőrentey, licensed under the MIT license. Compiled from
+  source in `Packages/ScreenSharingKit`.
 - Unicode CLDR `windowsZones.xml` data represented by WinPR's generated `WindowsZones.c`,
   Copyright Unicode, Inc., licensed under Unicode-DFS-2016.
 
@@ -28,6 +36,9 @@ The distributed license/notice texts are:
 - [`licenses/macrdpx-MIT.txt`](licenses/macrdpx-MIT.txt)
 - [`licenses/libssh2-BSD-3-Clause.txt`](licenses/libssh2-BSD-3-Clause.txt)
 - [`licenses/SwiftTerm-MIT.txt`](licenses/SwiftTerm-MIT.txt)
+- [`licenses/Marionette-NOTICE.txt`](licenses/Marionette-NOTICE.txt)
+- [`licenses/libsrtp-BSD-3-Clause.txt`](licenses/libsrtp-BSD-3-Clause.txt)
+- [`licenses/BigInt-MIT.txt`](licenses/BigInt-MIT.txt)
 
 Exact upstream project licenses and the separately licensed bundled source files are verified by
 the SHA-256 values in `config/dependencies/freerdp.lock` before a binary is built.

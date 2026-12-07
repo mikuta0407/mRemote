@@ -12,6 +12,9 @@
 		A10000000000000000000055 /* AudioToolbox.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10000000000000000000056 /* AudioToolbox.framework */; };
 		A10000000000000000000057 /* mRemoteSSH.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10000000000000000000058 /* mRemoteSSH.xcframework */; };
 		A10000000000000000000059 /* SSHProtocol in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000046 /* SSHProtocol */; };
+		A100000000000000000000C4 /* AppleScreenSharing in Frameworks */ = {isa = PBXBuildFile; productRef = A100000000000000000000C1 /* AppleScreenSharing */; };
+		A100000000000000000000C5 /* RemoteDesktopCore in Frameworks */ = {isa = PBXBuildFile; productRef = A100000000000000000000C2 /* RemoteDesktopCore */; };
+		A100000000000000000000C6 /* RemoteDesktopTransport in Frameworks */ = {isa = PBXBuildFile; productRef = A100000000000000000000C3 /* RemoteDesktopTransport */; };
 		A1000000000000000000005A /* SwiftTerm in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000047 /* SwiftTerm */; };
 		F1AAF87D304BFF50009AAF11 /* SessionCore in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000041 /* SessionCore */; };
 		F1AAF87E304BFF50009AAF11 /* Persistence in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000042 /* Persistence */; };
@@ -75,6 +78,9 @@
 				F1AAF87D304BFF50009AAF11 /* SessionCore in Frameworks */,
 				A1000000000000000000005A /* SwiftTerm in Frameworks */,
 				A10000000000000000000059 /* SSHProtocol in Frameworks */,
+				A100000000000000000000C4 /* AppleScreenSharing in Frameworks */,
+				A100000000000000000000C5 /* RemoteDesktopCore in Frameworks */,
+				A100000000000000000000C6 /* RemoteDesktopTransport in Frameworks */,
 				A10000000000000000000057 /* mRemoteSSH.xcframework in Frameworks */,
 				A10000000000000000000052 /* mRemoteRDPBridge.xcframework in Frameworks */,
 				A10000000000000000000051 /* FreeRDP.xcframework in Frameworks */,
@@ -166,6 +172,9 @@
 				A10000000000000000000045 /* InputCore */,
 				A10000000000000000000046 /* SSHProtocol */,
 				A10000000000000000000047 /* SwiftTerm */,
+				A100000000000000000000C1 /* AppleScreenSharing */,
+				A100000000000000000000C2 /* RemoteDesktopCore */,
+				A100000000000000000000C3 /* RemoteDesktopTransport */,
 			);
 			productName = mRemote;
 			productReference = A10000000000000000000004 /* mRemote.app */;
@@ -253,6 +262,7 @@
 			packageReferences = (
 				A10000000000000000000040 /* XCLocalSwiftPackageReference "Packages/mRemoteKit" */,
 				A10000000000000000000048 /* XCRemoteSwiftPackageReference "SwiftTerm" */,
+				A100000000000000000000C0 /* XCLocalSwiftPackageReference "Packages/ScreenSharingKit" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = A10000000000000000000003 /* Products */;
@@ -578,6 +588,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/mRemoteKit;
 		};
+		A100000000000000000000C0 /* XCLocalSwiftPackageReference "Packages/ScreenSharingKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/ScreenSharingKit;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
@@ -620,6 +634,21 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A10000000000000000000048 /* XCRemoteSwiftPackageReference "SwiftTerm" */;
 			productName = SwiftTerm;
+		};
+		A100000000000000000000C1 /* AppleScreenSharing */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A100000000000000000000C0 /* XCLocalSwiftPackageReference "Packages/ScreenSharingKit" */;
+			productName = AppleScreenSharing;
+		};
+		A100000000000000000000C2 /* RemoteDesktopCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A100000000000000000000C0 /* XCLocalSwiftPackageReference "Packages/ScreenSharingKit" */;
+			productName = RemoteDesktopCore;
+		};
+		A100000000000000000000C3 /* RemoteDesktopTransport */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A100000000000000000000C0 /* XCLocalSwiftPackageReference "Packages/ScreenSharingKit" */;
+			productName = RemoteDesktopTransport;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

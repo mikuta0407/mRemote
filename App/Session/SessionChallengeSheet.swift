@@ -15,6 +15,7 @@ struct SessionChallengeSheet: View {
     var onKeyboardInteractive: ([String]) -> Void = { _ in }
     var onPassphrase: (String, Bool) -> Void = { _, _ in }
     var onTmux: (TmuxChoice) -> Void = { _ in }
+    var onMacSession: (MacSessionChoice) -> Void = { _ in }
     /// SSH has no domain.
     var asksForDomain = true
     let onCancel: () -> Void
@@ -56,7 +57,44 @@ struct SessionChallengeSheet: View {
             passphraseForm(passphrase)
         case .tmuxSession(let tmux):
             tmuxChooser(tmux)
+        case .macSession(let mac):
+            macSessionChooser(mac)
         }
+    }
+
+    // MARK: - Screen Sharing
+
+    /// Someone else is signed in to the Mac (docs/screen-sharing-design.md).
+    private func macSessionChooser(_ challenge: MacSessionChallenge) -> some View {
+        Form {
+            if challenge.previousRequestDeclined {
+                Section {
+                    Label("\(challenge.consoleUser) さんが画面の共有を断りました。", systemImage: "hand.raised")
+                }
+            }
+            Section {
+                ForEach(challenge.choices, id: \.self) { choice in
+                    Button {
+                        onMacSession(choice)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(choice == .shareScreen ? "画面の共有を頼む" : "自分のセッションで接続")
+                                .foregroundStyle(.primary)
+                            Text(choice == .shareScreen
+                                 ? "\(challenge.consoleUser) さんの Mac に確認が表示され、許可されると同じ画面を操作します。"
+                                 : "\(challenge.consoleUser) さんはそのまま使い続けられ、裏で別のデスクトップが開きます。")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityIdentifier("mac-session-\(choice.rawValue)")
+                }
+            } header: {
+                Text("\(challenge.host) には \(challenge.consoleUser) さんがログインしています")
+            }
+        }
+        .navigationTitle("画面共有")
+        .keepsNavigationBarOnScroll()
     }
 
     // MARK: - tmux

@@ -50,6 +50,9 @@ final class ProfileEditorModel: Identifiable {
     /// ProxyJump: the SSH connection this one is reached through.
     var jumpProfileID: ProfileID?
 
+    // A Mac's Screen Sharing (docs/screen-sharing-design.md).
+    var screenSharing = ScreenSharingConfiguration()
+
     var displayName: String
     var host: String
     var portText: String
@@ -137,6 +140,7 @@ final class ProfileEditorModel: Identifiable {
             }
             base = profile.configuration.rdp
             protocolKind = profile.protocolKind
+
             displayName = profile.displayName
             host = profile.endpoint.host
             portText = profile.endpoint.port == profile.protocolKind.defaultPort ? "" : String(profile.endpoint.port)
@@ -164,6 +168,13 @@ final class ProfileEditorModel: Identifiable {
             audioPlayback = rdp.audioPlayback
             clipboardPolicy = rdp.clipboardPolicy
             scrollDirection = rdp.scrollDirection
+            if let configuration = profile.configuration.screenSharing {
+                screenSharing = configuration
+                keyboardLayout = configuration.keyboardLayout
+                audioPlayback = configuration.audioPlayback
+                clipboardPolicy = configuration.clipboardPolicy
+                scrollDirection = configuration.scrollDirection
+            }
             resolutionPolicy = rdp.resolutionPolicy
             if let gateway = rdp.gateway {
                 usesGateway = true
@@ -248,6 +259,8 @@ final class ProfileEditorModel: Identifiable {
             return !usesGateway || (!trimmedGatewayHost.isEmpty && gatewayPort != nil)
         case .ssh:
             return portForwards.allSatisfy { $0.localPort > 0 && $0.remotePort > 0 && !$0.remoteHost.isEmpty }
+        case .screenSharing:
+            return true
         }
     }
 
@@ -340,6 +353,30 @@ final class ProfileEditorModel: Identifiable {
             profile.account.domain = nil
             profile.configuration = .ssh(makeSSHConfiguration())
             applyCommon(to: &profile, now: now)
+            return profile
+        }
+        if protocolKind == .screenSharing {
+            var profile = existing ?? ConnectionProfile(
+                displayName: resolvedDisplayName,
+                endpoint: RemoteEndpoint(host: trimmedHost, port: port),
+                createdAt: now,
+                updatedAt: now
+            )
+            profile.displayName = resolvedDisplayName
+            profile.endpoint = RemoteEndpoint(host: trimmedHost, port: port)
+            let user = username.trimmingCharacters(in: .whitespaces)
+            profile.account.username = user.isEmpty ? nil : user
+            profile.account.domain = nil
+            var configuration = screenSharing
+            configuration.audioPlayback = audioPlayback
+            configuration.clipboardPolicy = clipboardPolicy
+            configuration.keyboardLayout = keyboardLayout
+            configuration.scrollDirection = scrollDirection
+            profile.configuration = .screenSharing(configuration)
+            applyCommon(to: &profile, now: now)
+            // High Performance's media cannot go through a proxy, and
+            // Standard's way through one is not built yet.
+            profile.proxyID = nil
             return profile
         }
         // Built on what was there, so a field the form does not show is
