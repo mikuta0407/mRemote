@@ -4,7 +4,7 @@
 
 | 分類 | 例 | 保存方針 |
 |---|---|---|
-| 接続メタデータ | 表示名、host、port、ユーザー名、画面設定 | app container の versioned store。iCloud 同期は初期 OFF |
+| 接続メタデータ | 表示名、host、port、ユーザー名、画面設定 | app container の versioned store。iCloud 同期は利用者がオンにしたときだけ（2.4） |
 | 秘密情報 | パスワード、将来の秘密鍵/token | Keychain のみ。profile store/log へ入れない |
 | 信頼情報 | host/port、証明書 SHA-256 fingerprint、期限 | persistent pin は Keychain。秘密ではないが改ざんを防ぐ |
 | 一時機密データ | framebuffer、clipboard、音声、入力 | 必要な間だけ memory。通常はファイルへ書かない |
@@ -94,12 +94,28 @@ SessionRecord
 
 scene 復元には profile ID と「接続中だった」事実だけを保存し、ユーザーの再接続 policy に従う。同じ native handle の復元を試みない。
 
+### 2.4 iCloud 同期（利用者が選ぶ）
+
+設定の「iCloud」で利用者がオンにしたときだけ同期する。既定はすべてオフ。iPhone と iPad だけで、Mac 版（アドホック署名で iCloud を使えない）は扱わない（2026-12-07）。
+
+- **接続先とプロキシ**: iCloud key-value store（`NSUbiquitousKeyValueStore`、entitlement `com.apple.developer.ubiquity-kvstore-identifier`、`config/mRemote-ios.entitlements`）。接続先 1 件を `p.<UUID>`、プロキシ 1 件を `x.<UUID>` の 1 エントリにする。中身は `{schema, modifiedAt, deleted, profile | proxy}` の JSON。削除も `deleted` のエントリ（tombstone）として残し、離れていた端末にも届ける。
+- 判断は `ProfileSync.plan`（Persistence）。端末ごとに「最後にストアと一致した内容（ハッシュと modifiedAt）」を UserDefaults に持ち、ストア側の変更を先に取り込み、次に手元の変更を書く。両方が変わっていれば新しいほう（手元は接続先の `updatedAt`、時刻の分からない削除とプロキシはストアに譲る）。最初の同期は両方のリストを合わせる。
+- 同期しないもの: `lastConnectedAt`（端末ごと）、全体設定（表示などは端末ごとに違ってよい）、信頼したホスト鍵と証明書。
+- 新しい版が書いた `schema` のエントリは、古い版は読まず書き戻さない（知らない項目を落とさないため）。設定画面に件数を出す。
+- 上限は key-value store の 1 MB・1024 キー。接続先数十件では足りる。超えたときは設定画面に出す。
+- **パスワード**（「パスワードも同期」）と **SSH の鍵とパスフレーズ**（「SSH の鍵とパスフレーズも同期」）は、それぞれ別のスイッチで iCloud キーチェーンに置く（`kSecAttrSynchronizable`、accessibility は `ThisDeviceOnly` の付かない同じ等級）。`SyncableKeychainItems` が読み書きする。
+  - 読むときは設定の向く側を先に、無ければもう一方を読む。切り替えても失わない。
+  - オンにすると手元の項目を iCloud キーチェーンへ移し、手元の分を消す（既に iCloud 側にあればそれを残す）。オフにすると iCloud の分を手元へ写し、iCloud 側は消さない（消すと他の端末からも消える）。
+  - 接続先や鍵を削除したときは両方を消す（同期している他の端末からも消える。接続先の削除も同期するので一致する）。
+  - 届くのは端末で iCloud キーチェーンがオンのとき。エンドツーエンドで暗号化される。
+- 使えるのは App Store Connect を通して Apple が署名した版（AltStore PAL）だけ。署名なしの IPA、LiveContainer の中、Mac 版では `synchronize()` が失敗するので、その旨を設定画面に出してスイッチを押せなくする。
+
 ## 3. 資格情報
 
 - パスワードは Keychain generic password item として保存する。
 - `service` は app 固有固定値、`account` は推測可能な host 名ではなく credential UUID とする。
 - profile は UUID reference だけを保持する。
-- foreground 接続用途の既定 accessibility は `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` とする。
+- foreground 接続用途の既定 accessibility は `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` とする。利用者が iCloud キーチェーンでの同期をオンにしたときだけ `kSecAttrAccessibleWhenUnlocked` の同期 item にする（2.4）。
 - Mac で provisioning profile を持たない ad-hoc 署名のビルド（Homebrew で配るもの）はデータ保護 Keychain に書けない（errSecMissingEntitlement）。起動時に書き込みで判定し、その場合は login keychain に置く（`KeychainStore`、2026-10-16）。Mac Catalyst の `SecItem*` は `kSecUseDataProtectionKeychain = false` を無視して常にデータ保護 Keychain を使うので、login keychain へはファイル Keychain の API（`SecKeychainAddGenericPassword` など。Catalyst の SDK では使えない扱いなので実行時に引く）で読み書きする（`LoginKeychain`、2026-10-17）。この API は一覧を取れないため、承認済みの証明書は endpoint の一覧を別の item に持つ。login keychain の item はアプリの署名で守られ、更新後は一度アクセス許可を求められることがある。accessibility 属性は login keychain では効かない。
 - optional の Face ID/Touch ID 保護を追加する場合は LocalAuthentication と access control を用い、接続 worker 上で認証 UI を開始しない。
 - 接続 challenge 用の password buffer は使用後に可能な範囲で zeroize し、`String` の長期保持や debug description を避ける。

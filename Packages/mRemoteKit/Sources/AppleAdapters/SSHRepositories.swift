@@ -161,22 +161,35 @@ public protocol SSHKeyRepository: Sendable {
     func rename(_ id: SSHKeyID, to name: String) throws
     func storePassphrase(_ passphrase: String?, for id: SSHKeyID) throws
     func delete(_ id: SSHKeyID) throws
+    /// After the iCloud Keychain setting changed: moves the keys and their
+    /// passphrases to the kind it now prefers.
+    func applySyncSetting() throws
+}
+
+extension SSHKeyRepository {
+    public func applySyncSetting() throws {}
 }
 
 /// Three items per key under one service: the private key, its metadata and,
 /// when the user chose to keep it, the passphrase. All ThisDeviceOnly: a key
-/// generated here never leaves the device by way of a Keychain backup.
+/// generated here never leaves the device by way of a Keychain backup -
+/// unless the user has keys synced through iCloud Keychain (`sync`).
 public struct KeychainSSHKeyRepository: SSHKeyRepository {
     private let items: KeychainDataStore
 
     public init(
         service: String = "net.mikuta0407.mRemote.ssh-keys",
         accessGroup: String? = nil,
-        store: KeychainStore = .dataProtection
+        store: KeychainStore = .dataProtection,
+        sync: KeychainSyncSetting = .off
     ) {
         items = KeychainDataStore(
             service: service, accessGroup: accessGroup, store: store,
-            accessible: .whenUnlocked)
+            accessible: .whenUnlocked, sync: sync)
+    }
+
+    public func applySyncSetting() throws {
+        try items.applySyncSetting()
     }
 
     private static func account(_ id: SSHKeyID, _ part: String) -> String { "\(id.rawValue.uuidString).\(part)" }

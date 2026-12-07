@@ -19,6 +19,9 @@ final class AppEnvironment {
     let sshKeys: any SSHKeyRepository
     let sessions: SessionManager
     let factories: SessionFactoryRegistry
+    /// iCloud sync, on the iPhone and iPad of the shipping graph only: never
+    /// in a UI test, and the Mac app cannot use iCloud.
+    @ObservationIgnored private(set) var iCloudSync: ICloudSync?
 
     private let store: any ProfileStore
     private(set) var repository: ProfileRepository?
@@ -109,11 +112,13 @@ final class AppEnvironment {
             store = FailingProfileStore(reason: String(describing: error))
         }
         let keychain = KeychainStore.detect()
-        let credentials = KeychainCredentialRepository(store: keychain)
+        let credentials = KeychainCredentialRepository(
+            store: keychain, sync: Platform.isMac ? .off : .userDefault(ICloudSync.Keys.passwords))
         let trust = KeychainTrustRepository(store: keychain)
         let knownHosts = KeychainKnownHostRepository(store: keychain)
-        let sshKeys = KeychainSSHKeyRepository(store: keychain)
-        return AppEnvironment(
+        let sshKeys = KeychainSSHKeyRepository(
+            store: keychain, sync: Platform.isMac ? .off : .userDefault(ICloudSync.Keys.sshKeys))
+        let environment = AppEnvironment(
             store: store,
             credentials: credentials,
             trust: trust,
@@ -124,6 +129,8 @@ final class AppEnvironment {
                 SSHSessionFactory(credentials: credentials, knownHosts: knownHosts, keys: sshKeys),
             ])
         )
+        if !Platform.isMac { environment.iCloudSync = ICloudSync() }
+        return environment
     }
 
     func start() async {
@@ -131,6 +138,10 @@ final class AppEnvironment {
             let repository = try await ProfileRepository(store: store)
             self.repository = repository
             await refresh()
+            if let iCloudSync {
+                await repository.setChangeHandler { Task { @MainActor in iCloudSync.scheduleSync() } }
+                iCloudSync.attach(to: self)
+            }
         } catch {
             loadFailure = String(describing: error)
             logger.error("profile store load failed")

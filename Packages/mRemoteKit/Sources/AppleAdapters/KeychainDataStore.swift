@@ -16,50 +16,38 @@ struct KeychainDataStore: Sendable {
             case .whenUnlocked: return kSecAttrAccessibleWhenUnlockedThisDeviceOnly
             }
         }
+
+        /// The same, for an item synced through iCloud Keychain.
+        var syncedAttribute: CFString {
+            switch self {
+            case .afterFirstUnlock: return kSecAttrAccessibleAfterFirstUnlock
+            case .whenUnlocked: return kSecAttrAccessibleWhenUnlocked
+            }
+        }
     }
 
     let service: String
-    let accessGroup: String?
     let store: KeychainStore
-    let accessible: Accessibility
+    private let items: SyncableKeychainItems
 
     private static let indexAccount = "_index"
 
-    init(service: String, accessGroup: String?, store: KeychainStore, accessible: Accessibility) {
+    init(service: String, accessGroup: String?, store: KeychainStore, accessible: Accessibility,
+         sync: KeychainSyncSetting = .off) {
         self.service = service
-        self.accessGroup = accessGroup
         self.store = store
-        self.accessible = accessible
+        items = SyncableKeychainItems(
+            service: service, accessGroup: accessGroup, store: store,
+            localAccessible: accessible.attribute, syncedAccessible: accessible.syncedAttribute, sync: sync)
     }
 
     private var login: LoginKeychain? {
         store == .login ? LoginKeychain(service: service) : nil
     }
 
-    private func baseQuery(account: String?) -> [String: Any] {
-        var query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrSynchronizable as String: false,
-        ]
-        if let account { query[kSecAttrAccount as String] = account }
-        if let accessGroup { query[kSecAttrAccessGroup as String] = accessGroup }
-        store.apply(to: &query)
-        return query
-    }
-
     func read(account: String) throws -> Data? {
         if let login { return try login.read(account: account) }
-        var query = baseQuery(account: account)
-        query[kSecReturnData as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
-        var item: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &item)
-        if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess else {
-            throw KeychainError(operation: "SecItemCopyMatching", status: status)
-        }
-        return item as? Data
+        return try items.read(account: account)
     }
 
     func write(_ data: Data, account: String) throws {
@@ -68,22 +56,7 @@ struct KeychainDataStore: Sendable {
             try updateIndex(login) { if !$0.contains(account) { $0.append(account) } }
             return
         }
-        let query = baseQuery(account: account)
-        let attributes: [String: Any] = [
-            kSecValueData as String: data,
-            kSecAttrAccessible as String: accessible.attribute,
-        ]
-        let updateStatus = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
-        if updateStatus == errSecSuccess { return }
-        guard updateStatus == errSecItemNotFound else {
-            throw KeychainError(operation: "SecItemUpdate", status: updateStatus)
-        }
-        var insert = query
-        insert.merge(attributes) { _, new in new }
-        let addStatus = SecItemAdd(insert as CFDictionary, nil)
-        guard addStatus == errSecSuccess else {
-            throw KeychainError(operation: "SecItemAdd", status: addStatus)
-        }
+        try items.write(data, account: account)
     }
 
     func delete(account: String) throws {
@@ -92,24 +65,18 @@ struct KeychainDataStore: Sendable {
             try updateIndex(login) { $0.removeAll { $0 == account } }
             return
         }
-        let status = SecItemDelete(baseQuery(account: account) as CFDictionary)
-        guard status == errSecSuccess || status == errSecItemNotFound else {
-            throw KeychainError(operation: "SecItemDelete", status: status)
-        }
+        try items.delete(account: account)
     }
 
     func accounts() throws -> [String] {
         if let login { return try index(login) }
-        var query = baseQuery(account: nil)
-        query[kSecReturnAttributes as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitAll
-        var items: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &items)
-        if status == errSecItemNotFound { return [] }
-        guard status == errSecSuccess else {
-            throw KeychainError(operation: "SecItemCopyMatching", status: status)
-        }
-        return ((items as? [[String: Any]]) ?? []).compactMap { $0[kSecAttrAccount as String] as? String }
+        return try items.accounts()
+    }
+
+    /// See `SyncableKeychainItems.moveAllToPreferredKind`.
+    func applySyncSetting() throws {
+        guard login == nil else { return }
+        try items.moveAllToPreferredKind()
     }
 
     private func index(_ login: LoginKeychain) throws -> [String] {

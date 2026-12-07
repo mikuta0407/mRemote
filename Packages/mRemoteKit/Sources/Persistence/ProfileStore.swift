@@ -87,6 +87,8 @@ public actor FileProfileStore: ProfileStore {
 public actor ProfileRepository {
     private let store: any ProfileStore
     private var document: ProfileDocument
+    /// Told after every save, from any change: iCloud sync pushes from it.
+    private var changeHandler: (@Sendable () -> Void)?
 
     public init(store: any ProfileStore) async throws {
         self.store = store
@@ -100,6 +102,61 @@ public actor ProfileRepository {
     }
 
     public var globalSettings: GlobalSettings { document.globalSettings }
+
+    /// The whole list as stored, for sync to compare against.
+    public var snapshot: ProfileDocument { document }
+
+    public func setChangeHandler(_ handler: (@Sendable () -> Void)?) {
+        changeHandler = handler
+    }
+
+    /// Puts what another device changed into the list, in one save. Profiles
+    /// keep this device's `lastConnectedAt` and their `updatedAt` as synced.
+    /// Returns the credentials no profile references any more, which the
+    /// caller deletes as for a deletion here.
+    @discardableResult
+    public func applySynced(_ plan: ProfileSync.Plan) async throws -> [CredentialReference] {
+        guard plan.changesLocal else { return [] }
+        // The computer's and an RDP gateway's own.
+        func references(_ profiles: [ConnectionProfile]) -> Set<CredentialReference> {
+            Set(profiles.flatMap {
+                [$0.account.credentialReference, $0.configuration.rdp?.gateway?.account.credentialReference].compactMap { $0 }
+            })
+        }
+        let referencedBefore = references(document.profiles)
+        for var profile in plan.profileUpserts {
+            if let index = document.profiles.firstIndex(where: { $0.id == profile.id }) {
+                profile.lastConnectedAt = document.profiles[index].lastConnectedAt
+                document.profiles[index] = profile
+            } else {
+                document.profiles.append(profile)
+            }
+        }
+        for proxy in plan.proxyUpserts {
+            if let index = document.proxies.firstIndex(where: { $0.id == proxy.id }) {
+                document.proxies[index] = proxy
+            } else {
+                document.proxies.append(proxy)
+            }
+        }
+        let deletedProfiles = Set(plan.profileDeletions)
+        document.profiles.removeAll { deletedProfiles.contains($0.id) }
+        let deletedProxies = Set(plan.proxyDeletions)
+        document.proxies.removeAll { deletedProxies.contains($0.id) }
+        // Nothing left pointing at what is gone, as for a deletion here.
+        for index in document.profiles.indices {
+            if let proxyID = document.profiles[index].proxyID, deletedProxies.contains(proxyID) {
+                document.profiles[index].proxyID = nil
+            }
+            if case .ssh(var ssh) = document.profiles[index].configuration, let jump = ssh.jumpProfileID,
+               deletedProfiles.contains(jump) {
+                ssh.jumpProfileID = nil
+                document.profiles[index].configuration = .ssh(ssh)
+            }
+        }
+        try await persist()
+        return Array(referencedBefore.subtracting(references(document.profiles)))
+    }
 
     // MARK: Proxies
 
@@ -201,5 +258,6 @@ public actor ProfileRepository {
 
     private func persist() async throws {
         try await store.save(document)
+        changeHandler?()
     }
 }

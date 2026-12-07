@@ -118,6 +118,10 @@ struct SettingsView: View {
                     Text("SSH の接続先が「全体設定に従う」ときに使う値です。")
                 }
 
+                if let iCloudSync = environment.iCloudSync {
+                    ICloudSyncSection(sync: iCloudSync)
+                }
+
                 Section {
                     NavigationLink("プロキシ") { ProxiesView() }
                         .accessibilityIdentifier("settings-proxies")
