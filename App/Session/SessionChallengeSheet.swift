@@ -68,7 +68,7 @@ struct SessionChallengeSheet: View {
             Section {
                 ForEach(challenge.sessions) { session in
                     Button {
-                        onTmux(.attach(session.name, controlMode: tmuxControlMode))
+                        onTmux(.attach(session.name, controlMode: tmuxControlMode, socketPath: session.socketPath))
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(session.name)
@@ -79,7 +79,8 @@ struct SessionChallengeSheet: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    .accessibilityIdentifier("tmux-session-\(session.name)")
+                    .accessibilityIdentifier(session.socketName.map { "tmux-session-\($0)-\(session.name)" }
+                        ?? "tmux-session-\(session.name)")
                 }
             } header: {
                 Text("\(challenge.host) の tmux セッション")
@@ -115,6 +116,9 @@ struct SessionChallengeSheet: View {
 
     private func tmuxDetail(_ session: TmuxSessionInfo) -> String {
         var parts = [String(localized: "ウィンドウ \(session.windows)")]
+        if let socket = session.socketName {
+            parts.insert(String(localized: "ソケット \(socket)"), at: 0)
+        }
         if session.attachedClients > 0 {
             parts.append(String(localized: "他で \(session.attachedClients) 台が接続中"))
         }

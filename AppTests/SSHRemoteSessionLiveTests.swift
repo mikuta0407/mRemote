@@ -238,6 +238,124 @@ final class SSHRemoteSessionLiveTests: XCTestCase {
         await second.disconnect(reason: .userRequested)
     }
 
+    /// docs/ssh-design.md 16.4: a server of its own (`tmux -L`) is looked
+    /// at only by a profile that names its socket.
+    func testATmuxServerOfItsOwnIsFoundByItsSocketName() async throws {
+        guard ProcessInfo.processInfo.environment["MREMOTE_SSH_TEST_TMUX_HOST"] == "isolated" else {
+            throw XCTSkip("needs MR_SSH_LINUX=1 (a host of its own for tmux)")
+        }
+        let keys = InMemorySSHKeyRepository()
+        let keyID = try storeKey(in: keys)
+        let knownHosts = InMemoryKnownHostRepository()
+        let socket = "mr-sock"
+
+        let first = makeSession(keys: keys, knownHosts: knownHosts, keyID: keyID,
+                                tmux: SSHTmuxSettings(attach: .automatic, sessionName: "mr-own", socketName: socket))
+        try await first.connect()
+        try await wait(for: .connected, in: first)
+        XCTAssertTrue(first.terminalInput.send(Array("echo own-${TMUX%%,*}-$((3+3))\r".utf8)))
+        let inside = await output(of: first, containing: "/\(socket)-6")
+        XCTAssertTrue(inside.contains("/\(socket)-6"), "the session runs on the named server: \(inside)")
+        await first.disconnect(reason: .userRequested)
+        try await wait(for: .disconnected, in: first)
+
+        let second = makeSession(keys: keys, knownHosts: knownHosts, keyID: keyID,
+                                 tmux: SSHTmuxSettings(attach: .ask, socketName: socket))
+        try await second.connect()
+        var offered: TmuxSessionChallenge?
+        let deadline = Date().addingTimeInterval(20)
+        while Date() < deadline, offered == nil {
+            if let challenge = await second.pendingChallenge {
+                switch challenge {
+                case .hostKey: try await second.respond(to: challenge.id, with: .trustPersistently)
+                case .tmuxSession(let tmux): offered = tmux
+                default: break
+                }
+            }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let challenge = try XCTUnwrap(offered, "the named server's sessions are offered")
+        XCTAssertEqual(challenge.sessions.map(\.name), ["mr-own"])
+        try await second.respond(to: challenge.id, with: .tmux(.attach("mr-own", controlMode: false)))
+        try await wait(for: .connected, in: second)
+        XCTAssertTrue(second.terminalInput.send(Array("echo back-${TMUX%%,*}-$((4+4))\r".utf8)))
+        let back = await output(of: second, containing: "/\(socket)-8")
+        XCTAssertTrue(back.contains("/\(socket)-8"), "back in it on the named server: \(back)")
+        XCTAssertTrue(back.contains("/\(socket)-6"), "with what it showed before: \(back)")
+        await second.disconnect(reason: .userRequested)
+        try await wait(for: .disconnected, in: second)
+        try await runOutsideTmux("tmux -L \(socket) kill-server", keys: keys, knownHosts: knownHosts, keyID: keyID)
+    }
+
+    /// docs/ssh-design.md 16.4: with every socket searched, sessions on the
+    /// default server and on one of its own are both offered, and the one
+    /// chosen is gone back into on its own server.
+    func testEverySocketIsSearchedWhenAsked() async throws {
+        guard ProcessInfo.processInfo.environment["MREMOTE_SSH_TEST_TMUX_HOST"] == "isolated" else {
+            throw XCTSkip("needs MR_SSH_LINUX=1 (a host of its own for tmux)")
+        }
+        let keys = InMemorySSHKeyRepository()
+        let keyID = try storeKey(in: keys)
+        let knownHosts = InMemoryKnownHostRepository()
+        let socket = "mr-all"
+
+        for (name, socketName) in [("mr-def", nil), ("mr-other", socket)] as [(String, String?)] {
+            let made = makeSession(keys: keys, knownHosts: knownHosts, keyID: keyID,
+                                   tmux: SSHTmuxSettings(attach: .automatic, sessionName: name, socketName: socketName))
+            try await made.connect()
+            try await wait(for: .connected, in: made)
+            XCTAssertTrue(made.terminalInput.send(Array("echo made-${TMUX:+tmux}-$((5+5))\r".utf8)))
+            let shown = await output(of: made, containing: "made-tmux-10")
+            XCTAssertTrue(shown.contains("made-tmux-10"), "\(name) runs in tmux: \(shown)")
+            await made.disconnect(reason: .userRequested)
+            try await wait(for: .disconnected, in: made)
+        }
+
+        let asking = makeSession(keys: keys, knownHosts: knownHosts, keyID: keyID,
+                                 tmux: SSHTmuxSettings(attach: .ask, searchesAllSockets: true))
+        try await asking.connect()
+        var offered: TmuxSessionChallenge?
+        let deadline = Date().addingTimeInterval(20)
+        while Date() < deadline, offered == nil {
+            if let challenge = await asking.pendingChallenge {
+                switch challenge {
+                case .hostKey: try await asking.respond(to: challenge.id, with: .trustPersistently)
+                case .tmuxSession(let tmux): offered = tmux
+                default: break
+                }
+            }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let challenge = try XCTUnwrap(offered, "the sessions of every server are offered")
+        let found = Dictionary(challenge.sessions.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
+        XCTAssertEqual(found["mr-def"]?.socketName, nil, "\(challenge.sessions)")
+        XCTAssertEqual(found["mr-other"]?.socketName, socket, "\(challenge.sessions)")
+        let other = try XCTUnwrap(found["mr-other"])
+        try await asking.respond(to: challenge.id, with: .tmux(.attach(other.name, controlMode: false, socketPath: other.socketPath)))
+        try await wait(for: .connected, in: asking)
+        XCTAssertTrue(asking.terminalInput.send(Array("echo in-${TMUX%%,*}-$((6+6))\r".utf8)))
+        let back = await output(of: asking, containing: "/\(socket)-12")
+        XCTAssertTrue(back.contains("/\(socket)-12"), "back in it on its own server: \(back)")
+        await asking.disconnect(reason: .userRequested)
+        try await wait(for: .disconnected, in: asking)
+        try await runOutsideTmux("tmux -L default kill-session -t =mr-def; tmux -L \(socket) kill-server",
+                                 keys: keys, knownHosts: knownHosts, keyID: keyID)
+    }
+
+    /// Runs `command` in a plain shell on the host and waits for it to end,
+    /// for cleaning up tmux the tests started.
+    private func runOutsideTmux(_ command: String, keys: InMemorySSHKeyRepository,
+                                knownHosts: InMemoryKnownHostRepository, keyID: SSHKeyID) async throws {
+        let session = makeSession(keys: keys, knownHosts: knownHosts, keyID: keyID, tmux: SSHTmuxSettings(attach: .off))
+        try await session.connect()
+        try await wait(for: .connected, in: session)
+        XCTAssertTrue(session.terminalInput.send(Array("\(command); echo cleaned-$((7+7))\r".utf8)))
+        let done = await output(of: session, containing: "cleaned-14")
+        XCTAssertTrue(done.contains("cleaned-14"), "the cleanup ran: \(done)")
+        await session.disconnect(reason: .userRequested)
+        try await wait(for: .disconnected, in: session)
+    }
+
     func testATrustedHostKeyIsNotAskedAgainAndAChangedOneIsFlagged() async throws {
         let keys = InMemorySSHKeyRepository()
         let knownHosts = InMemoryKnownHostRepository()

@@ -92,15 +92,28 @@ struct SSHProfileSections: View {
             if model.tmuxAttach != .off {
                 Toggle("Control Mode（tmux -CC）", isOn: $model.tmuxControlMode)
                     .accessibilityIdentifier("profile-ssh-tmux-control-mode")
+                if model.tmuxAttach == .ask {
+                    Toggle("すべてのソケットから探す", isOn: $model.tmuxSearchesAllSockets)
+                        .accessibilityIdentifier("profile-ssh-tmux-all-sockets")
+                }
+                TextField("ソケット名（-L）", text: $model.tmuxSocketName, prompt: Text("既定"))
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .font(.system(.body, design: .monospaced))
+                    .accessibilityIdentifier("profile-ssh-tmux-socket")
             }
         } header: {
             Text("tmux")
         } footer: {
             switch model.tmuxAttach {
             case .ask:
-                Text("接続すると tmux のセッションを探し、あればどれに戻るか（または使わないか）を聞きます。1 つしかなくても聞きます。")
+                if model.tmuxSearchesAllSockets {
+                    Text("接続すると、`tmux -L` で分けたものも含めて、このユーザーのすべての tmux サーバーからセッションを探し、あればどれに戻るか（または使わないか）を聞きます。新しいセッションはソケット名のサーバー（空なら既定）に作ります。")
+                } else {
+                    Text("接続すると tmux のセッションを探し、あればどれに戻るか（または使わないか）を聞きます。1 つしかなくても聞きます。`tmux -L` で分けたサーバーを使うときは、その名前をソケット名に入れます。")
+                }
             case .automatic:
-                Text("接続すると、このセッションに入ります。なければ作ります。")
+                Text("接続すると、このセッションに入ります。なければ作ります。`tmux -L` で分けたサーバーを使うときは、その名前をソケット名に入れます。")
             case .off:
                 Text("tmux は探しません。")
             }

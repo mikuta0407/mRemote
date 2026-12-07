@@ -202,6 +202,12 @@ public struct SSHTmuxSettings: Hashable, Sendable, Codable {
     /// Control mode (`tmux -CC`): tmux's windows and panes as the app's tabs
     /// and panes.
     public var controlMode: Bool
+    /// The tmux server's socket name (`tmux -L`), for one kept apart from
+    /// the default server. Nil or empty is the default server.
+    public var socketName: String?
+    /// For `ask`: look for sessions on every tmux server of the user on the
+    /// host (each socket in tmux's directory), not only on `socketName`'s.
+    public var searchesAllSockets: Bool
 
     public static let defaultSessionName = "main"
 
@@ -210,10 +216,33 @@ public struct SSHTmuxSettings: Hashable, Sendable, Codable {
         return trimmed.isEmpty ? Self.defaultSessionName : trimmed
     }
 
-    public init(attach: Attach = .ask, sessionName: String? = nil, controlMode: Bool = false) {
+    /// `socketName` trimmed; nil for the default server.
+    public var effectiveSocketName: String? {
+        let trimmed = socketName?.trimmingCharacters(in: .whitespaces) ?? ""
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    public init(attach: Attach = .ask, sessionName: String? = nil, controlMode: Bool = false,
+                socketName: String? = nil, searchesAllSockets: Bool = false) {
         self.attach = attach
         self.sessionName = sessionName
         self.controlMode = controlMode
+        self.socketName = socketName
+        self.searchesAllSockets = searchesAllSockets
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case attach, sessionName, controlMode, socketName, searchesAllSockets
+    }
+
+    // Profiles saved before a field existed decode it as its default.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        attach = try c.decode(Attach.self, forKey: .attach)
+        sessionName = try c.decodeIfPresent(String.self, forKey: .sessionName)
+        controlMode = try c.decodeIfPresent(Bool.self, forKey: .controlMode) ?? false
+        socketName = try c.decodeIfPresent(String.self, forKey: .socketName)
+        searchesAllSockets = try c.decodeIfPresent(Bool.self, forKey: .searchesAllSockets) ?? false
     }
 }
 

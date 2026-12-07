@@ -28,18 +28,29 @@ public enum SessionChallenge: Hashable, Sendable {
 
 /// One of the host's tmux sessions, as `tmux list-sessions` describes it.
 public struct TmuxSessionInfo: Hashable, Sendable, Identifiable {
-    public var id: String { name }
+    public var id: String { (socketPath ?? "") + "\u{0}" + name }
     public let name: String
     public let windows: Int
     /// Clients attached to it now, elsewhere.
     public let attachedClients: Int
     public let lastActivity: Date?
+    /// The socket of the tmux server it is on (`tmux -S`), when every
+    /// server was searched; nil for the one the profile names.
+    public let socketPath: String?
 
-    public init(name: String, windows: Int, attachedClients: Int, lastActivity: Date?) {
+    public init(name: String, windows: Int, attachedClients: Int, lastActivity: Date?, socketPath: String? = nil) {
         self.name = name
         self.windows = windows
         self.attachedClients = attachedClients
         self.lastActivity = lastActivity
+        self.socketPath = socketPath
+    }
+
+    /// The server's name as `tmux -L` takes it: the socket's file name.
+    /// Nil for the default server or when there is no path.
+    public var socketName: String? {
+        guard let socketPath, let last = socketPath.split(separator: "/").last, last != "default" else { return nil }
+        return String(last)
     }
 }
 
@@ -64,7 +75,9 @@ public struct TmuxSessionChallenge: Hashable, Sendable {
 
 /// The answer to a `TmuxSessionChallenge`.
 public enum TmuxChoice: Hashable, Sendable {
-    case attach(String, controlMode: Bool)
+    /// `socketPath` is the server's socket when every server was searched
+    /// (`TmuxSessionInfo.socketPath`); nil for the one the profile names.
+    case attach(String, controlMode: Bool, socketPath: String? = nil)
     /// A new session; nil lets tmux name it.
     case new(String?, controlMode: Bool)
     /// A plain shell.

@@ -299,18 +299,71 @@ final class TmuxCommandsTests: XCTestCase {
         XCTAssertNil(TmuxCommands.command(for: .none))
     }
 
+    func testASocketNameGoesToEveryCommand() {
+        XCTAssertTrue(TmuxCommands.listSessions(socketName: "work").contains("tmux -L 'work' list-sessions"))
+        XCTAssertTrue(TmuxCommands.listSessions().contains("tmux list-sessions"))
+        let attach = TmuxCommands.command(for: .attach("main", controlMode: true), socketName: "it's")
+        XCTAssertTrue(attach?.hasSuffix("tmux -L 'it'\\''s' -CC attach-session -t '=main'") == true, attach ?? "nil")
+        let new = TmuxCommands.command(for: .new(nil, controlMode: false), socketName: "work")
+        XCTAssertTrue(new?.hasSuffix("tmux -L 'work' new-session") == true, new ?? "nil")
+        XCTAssertEqual(TmuxCommands.command(for: .new("a", controlMode: false), socketName: ""),
+                       TmuxCommands.command(for: .new("a", controlMode: false)))
+        XCTAssertEqual(SSHTmuxSettings(socketName: "  ").effectiveSocketName, nil)
+        XCTAssertEqual(SSHTmuxSettings(socketName: " work ").effectiveSocketName, "work")
+    }
+
+    func testSessionsOnEverySocketKeepTheirSocket() {
+        let output = "/tmp/tmux-501/default\t1 0 100 main\n/tmp/tmux-501/work\t2 1 200 main\n\t1 0 5 x\n"
+        let sessions = TmuxCommands.parseSessions(output)
+        XCTAssertEqual(sessions.map(\.socketPath), ["/tmp/tmux-501/work", "/tmp/tmux-501/default"])
+        XCTAssertEqual(sessions.map(\.socketName), ["work", nil])
+        XCTAssertNotEqual(sessions[0].id, sessions[1].id, "the same name on two servers")
+        let attach = TmuxCommands.command(for: .attach("main", controlMode: false, socketPath: "/tmp/tmux-501/work"),
+                                          socketName: "other")
+        XCTAssertTrue(attach?.hasSuffix("tmux -S '/tmp/tmux-501/work' attach-session -t '=main'") == true, attach ?? "nil")
+    }
+
+    func testAProfileFromBeforeDecodes() throws {
+        let old = try JSONDecoder().decode(SSHTmuxSettings.self, from: Data(#"{"attach":"ask","controlMode":true}"#.utf8))
+        XCTAssertEqual(old, SSHTmuxSettings(attach: .ask, controlMode: true))
+        let all = SSHTmuxSettings(attach: .ask, socketName: "w", searchesAllSockets: true)
+        XCTAssertEqual(try JSONDecoder().decode(SSHTmuxSettings.self, from: JSONEncoder().encode(all)), all)
+    }
+
     /// Against the tmux on this machine, when there is one: the listing
     /// command runs as a shell would run it.
     func testTheListingRunsInAShell() throws {
+        try runListing(TmuxCommands.listSessions())
+        // A server that is not there: listing does not start one.
+        try runListing(TmuxCommands.listSessions(socketName: "mremote-test-\(UUID().uuidString.prefix(8))"))
+        // Every socket, in a directory of its own so this machine's tmux is
+        // not looked at: none there is no error.
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("mr-tmux-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let output = try runListing(TmuxCommands.listSessionsOnEverySocket, tmuxDirectory: dir.path)
+        XCTAssertEqual(output, "")
+    }
+
+    @discardableResult
+    private func runListing(_ command: String, tmuxDirectory: String? = nil) throws -> String {
         let process = Process()
+        if let tmuxDirectory {
+            var environment = ProcessInfo.processInfo.environment
+            environment["TMUX_TMPDIR"] = tmuxDirectory
+            process.environment = environment
+        }
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", TmuxCommands.listSessions]
-        process.standardOutput = Pipe()
+        process.arguments = ["-c", command]
+        let stdout = Pipe()
+        process.standardOutput = stdout
         process.standardError = Pipe()
         try process.run()
+        let data = stdout.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         // 0 with sessions, 1 without a server, 127 without tmux: never a
         // syntax error (2).
         XCTAssertTrue([0, 1, 127].contains(process.terminationStatus), "\(process.terminationStatus)")
+        return String(decoding: data, as: UTF8.self)
     }
 }

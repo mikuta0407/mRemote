@@ -45,6 +45,8 @@ final class ProfileEditorModel: Identifiable {
     var tmuxAttach = SSHTmuxSettings.Attach.ask
     var tmuxSessionName = ""
     var tmuxControlMode = false
+    var tmuxSocketName = ""
+    var tmuxSearchesAllSockets = false
     /// ProxyJump: the SSH connection this one is reached through.
     var jumpProfileID: ProfileID?
 
@@ -190,6 +192,8 @@ final class ProfileEditorModel: Identifiable {
                 tmuxAttach = tmux.attach
                 tmuxSessionName = tmux.sessionName ?? ""
                 tmuxControlMode = tmux.controlMode
+                tmuxSocketName = tmux.socketName ?? ""
+                tmuxSearchesAllSockets = tmux.searchesAllSockets
                 jumpProfileID = ssh.jumpProfileID
             }
             if let folder = rdp.sharedFolder {
@@ -310,8 +314,10 @@ final class ProfileEditorModel: Identifiable {
         ssh.reconnectPolicy = sshReconnectPolicy
         ssh.portForwards = portForwards.isEmpty ? nil : portForwards
         let tmuxName = tmuxSessionName.trimmingCharacters(in: .whitespaces)
+        let tmuxSocket = tmuxSocketName.trimmingCharacters(in: .whitespaces)
         let tmux = SSHTmuxSettings(attach: tmuxAttach, sessionName: tmuxName.isEmpty ? nil : tmuxName,
-                                   controlMode: tmuxControlMode)
+                                   controlMode: tmuxControlMode, socketName: tmuxSocket.isEmpty ? nil : tmuxSocket,
+                                   searchesAllSockets: tmuxSearchesAllSockets)
         // The default is kept as nil, as a profile from before had it.
         ssh.tmux = tmux == SSHTmuxSettings() ? nil : tmux
         ssh.jumpProfileID = jumpProfileID

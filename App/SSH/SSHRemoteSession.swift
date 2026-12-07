@@ -266,7 +266,8 @@ actor SSHRemoteSession: TerminalSession {
 
         case let (.tmuxSession, nil, .tmux(choice)):
             resumeAttempt()
-            openFirstShell(command: TmuxCommands.command(for: choice) ?? settings.startupCommand)
+            openFirstShell(command: TmuxCommands.command(for: choice, socketName: settings.tmux.effectiveSocketName)
+                ?? settings.startupCommand)
 
         default:
             throw StaleChallengeError(challengeID: challengeID)
@@ -669,7 +670,10 @@ actor SSHRemoteSession: TerminalSession {
     /// Signed in with no shell yet: what tmux has decides what the first
     /// shell runs.
     private func chooseTmuxSession() async {
-        let listing = await runCommand(TmuxCommands.listSessions)
+        let everySocket = settings.tmux.attach == .ask && settings.tmux.searchesAllSockets
+        let listing = await runCommand(everySocket
+            ? TmuxCommands.listSessionsOnEverySocket
+            : TmuxCommands.listSessions(socketName: settings.tmux.effectiveSocketName))
         guard bridgeConnected else { return }
         let sessions = listing?.exitStatus == 0 ? TmuxCommands.parseSessions(listing?.output ?? "") : []
         let hasTmux = listing != nil && listing?.exitStatus != 127
@@ -677,7 +681,8 @@ actor SSHRemoteSession: TerminalSession {
         switch settings.tmux.attach {
         case .automatic where hasTmux:
             let name = settings.tmux.effectiveSessionName
-            openFirstShell(command: TmuxCommands.command(for: .new(name, controlMode: settings.tmux.controlMode)))
+            openFirstShell(command: TmuxCommands.command(for: .new(name, controlMode: settings.tmux.controlMode),
+                                                         socketName: settings.tmux.effectiveSocketName))
         case .ask where !sessions.isEmpty:
             raise(.tmuxSession(TmuxSessionChallenge(
                 generation: machine.generation, host: configuration.endpoint.host,
