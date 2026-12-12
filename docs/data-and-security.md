@@ -193,7 +193,7 @@ MVP はプレーンテキストだけを扱う。
 
 ## 7. 画面・音声・入力のプライバシー
 
-- scene inactive 時はリモート画面へ privacy cover を重ね、app switcher snapshot に内容を残さない。
+- 設定でオンにしたとき（既定はオフ）、scene inactive 時にリモート画面へ privacy cover を重ね、app switcher snapshot に内容を残さない。
 - screenshot/画面収録を完全に禁止できるとは約束しない。`UIScreen.isCaptured` 相当の状態を検出した場合の警告/blackout は product policy として後続判断する。
 - framebuffer を一般の image cache や Photos へ保存しない。thumbnail を使う場合も memory only を既定とする。
 - Release のキー診断は集計と英数/かな等の非文字 allow-list に限定する。HID usage/scan code の時系列も本文を再構成できるため、printable key は記録しない。
@@ -255,6 +255,6 @@ temporary export file は share sheet 完了/キャンセル後に削除する�
 | 悪意ある PDU/長さ | FreeRDP 更新、bridge 境界検証、payload 上限、fuzz/negative test |
 | session 間入力漏れ | focusedSession gate、generation、切替時 releaseAll |
 | clipboard 流出 | 方向 policy、ユーザー起点、focused session 限定、本文非保存 |
-| app switcher から画面漏えい | inactive 時 privacy cover |
+| app switcher から画面漏えい | inactive 時 privacy cover（設定でオン、既定はオフ） |
 | 非表示 session の盗聴 | active/focused session だけ音声出力 |
 | supply-chain 混入 | dependency pin、checksum、SBOM、静的登録 |

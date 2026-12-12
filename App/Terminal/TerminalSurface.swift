@@ -311,6 +311,12 @@ final class SessionTerminalView: TerminalView, @preconcurrency TerminalViewDeleg
         applyTouchMode()
         NotificationCenter.default.addObserver(
             self, selector: #selector(touchModeChanged), name: .terminalTouchModeChanged, object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(appDidEnterBackground),
+            name: UIApplication.didEnterBackgroundNotification, object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(appWillEnterForeground),
+            name: UIApplication.willEnterForegroundNotification, object: nil)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -793,6 +799,42 @@ final class SessionTerminalView: TerminalView, @preconcurrency TerminalViewDeleg
         restoring = true
         becomeFirstResponder()
         restoring = false
+    }
+
+    // MARK: Layout
+
+    /// The app is in the background. iOS lays it out again there, at other
+    /// sizes, for the app switcher's snapshots (the other orientation, other
+    /// multitasking sizes). Following those would reflow the buffer to a
+    /// size the remote never had - a full-screen program's lines cut short
+    /// or gone - and back, with nothing sent to redraw them. Layout waits
+    /// instead, and runs on the way back at the real size.
+    private var isInBackground = UIApplication.shared.applicationState == .background
+    private var layoutDeferred = false
+
+    override func layoutSubviews() {
+        if isInBackground {
+            layoutDeferred = true
+            return
+        }
+        super.layoutSubviews()
+        // A terminal never scrolls sideways; an offset left by a rotation
+        // would draw every line shifted.
+        if contentOffset.x != 0 { contentOffset.x = 0 }
+    }
+
+    @objc private func appDidEnterBackground() {
+        isInBackground = true
+    }
+
+    @objc private func appWillEnterForeground() {
+        isInBackground = false
+        if layoutDeferred {
+            layoutDeferred = false
+            setNeedsLayout()
+        }
+        // What was drawn may not have been kept while away: draw it all.
+        setNeedsDisplay(bounds)
     }
 
     func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {

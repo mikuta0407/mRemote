@@ -254,7 +254,7 @@ Windows 側で既知周波数/timestamp の test tone を再生し、次を測�
 - app container dump に password/clipboard/frame がないこと
 - Keychain item の accessibility と profile 削除時の参照整理
 - malformed PDU/channel payload に対する bridge validation/fuzz test
-- inactive 直後の app switcher snapshot が privacy cover であること
+- 画面を隠す設定がオンのとき、inactive 直後の app switcher snapshot が privacy cover であること（オフでは cover を出さない）
 - Release binary の linked library、architecture、private API、license/SBOM 検査
 
 ## 12. ライフサイクル/障害試験

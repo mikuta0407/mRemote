@@ -8,6 +8,7 @@ import SessionCore
 struct SessionWorkspaceView: View {
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(SwitcherCover.key) private var coversInSwitcher = false
     @Environment(\.displayScale) private var screenScale
     @AppStorage(RemoteScalePreference.storageKey)
     private var scalePreference = RemoteScalePreference.automatic
@@ -542,13 +543,14 @@ struct SessionWorkspaceView: View {
         }
     }
 
-    /// docs/architecture.md section 10: the remote screen must not be what the
-    /// app switcher snapshots. The cover is part of the view hierarchy rather
+    /// docs/architecture.md section 10: when the user asks for it (設定 ›
+    /// セキュリティ, off by default), the remote screen is not what the app
+    /// switcher snapshots. The cover is part of the view hierarchy rather
     /// than something applied on the way out, so there is no window in which
     /// the snapshot could be taken before it appears.
     @ViewBuilder
     private var privacyCover: some View {
-        if scenePhase != .active, !Platform.isMac {
+        if coversInSwitcher, scenePhase != .active, !Platform.isMac {
             ZStack {
                 Rectangle()
                     .fill(.ultraThickMaterial)

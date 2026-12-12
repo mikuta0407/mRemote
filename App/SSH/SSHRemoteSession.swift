@@ -287,10 +287,25 @@ actor SSHRemoteSession: TerminalSession {
 
     // MARK: - TerminalSession
 
+    /// The view sends its size once it settles (debounced), so passing
+    /// through another size and back - a rotation's in-between layout -
+    /// arrives as the size the remote already has. The view's buffer was
+    /// reflowed meanwhile (a full-screen program's lines cut to the narrower
+    /// width), so the remote is made to redraw: the same rows and columns
+    /// with the pixel size off by one, then the real size. Each is a change
+    /// to the pty's window size, so each raises SIGWINCH.
     func resizeTerminal(_ id: TerminalID, to size: TerminalSize) async {
-        guard let terminal = terminals.first(where: { $0.channel.id == id }), size != terminal.size else { return }
+        guard let terminal = terminals.first(where: { $0.channel.id == id }) else { return }
+        let unchanged = size == terminal.size
         terminal.size = size
-        if let channel = terminal.native, machine.state == .connected { native?.resize(channel, size) }
+        guard let channel = terminal.native, machine.state == .connected else { return }
+        if unchanged {
+            native?.resize(channel, TerminalSize(
+                columns: size.columns, rows: size.rows,
+                pixelWidth: size.pixelWidth == 0 ? 1 : size.pixelWidth - 1,
+                pixelHeight: size.pixelHeight))
+        }
+        native?.resize(channel, size)
     }
 
     func openTerminal(size: TerminalSize) async -> TerminalChannel? {

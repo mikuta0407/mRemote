@@ -158,7 +158,7 @@ fingerprint が以前の保存値から変化した場合は強い警告にし�
 - 初期表示は Fit。pinch で zoom、zoom 後は pan。1 本指 double tap はリモートの double click へ送り、Fit/100% はメニューまたは 2 本指 gesture に分離する。
 - 接続名/状態は接続直後と切替直後に短い toast で示す。
 - network degraded、再接続中、入力 focus 喪失は非妨害的な status chip で示す。
-- remote content を app switcher snapshot に残さないよう scene inactive 時に privacy cover を重ねる。
+- 設定でオンにしたとき（既定はオフ）、remote content を app switcher snapshot に残さないよう scene inactive 時に privacy cover を重ねる。
 
 ### 6.1 フローティングボタン
 

@@ -310,7 +310,7 @@ Mac（Mac Catalyst）だけは例外で、許可された方向について透�
 |---|---|
 | RDP surface の focus 喪失 | 押下中キー/ボタンを解放し、入力送信を gate する |
 | セッション切替 | 旧セッションの入力を解放、音声 mute、新セッションを focus |
-| scene inactive | 全セッションの入力を解放、機密画面を app switcher 用 cover で隠す。Mac では別アプリの後ろにあるウインドウも画面に見えているので、inactive では何もしない（cover も出さない）。最小化・隠したときの background だけを扱う |
+| scene inactive | 全セッションの入力を解放する。設定（セキュリティ › アプリスイッチャーでセッションの画面を隠す、既定はオフ）がオンなら、機密画面を app switcher 用 cover で隠す。Mac では別アプリの後ろにあるウインドウも画面に見えているので、inactive では何もしない（cover も出さない）。最小化・隠したときの background だけを扱う |
 | background | presentation/audio を停止し、OS に任せる。無期限 socket 維持は保証しない |
 | foreground | protected data/Keychain と network path が利用可能になってから socket/session の生存を検査し、切断なら再接続 UI/設定済み policy を適用。同一 generation の再接続を一つにまとめる |
 | memory warning | 非表示 texture/snapshot、診断履歴を優先的に破棄 |

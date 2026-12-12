@@ -54,8 +54,15 @@ enum SecretUnlock {
 }
 
 /// The switch, in Settings.
+/// Whether a session's screen is covered while the app is not in front, so
+/// that the app switcher does not show it. Off by default.
+enum SwitcherCover {
+    static let key = "coversSessionInSwitcher"
+}
+
 struct SecretUnlockSection: View {
     @AppStorage(SecretUnlock.key) private var isRequired = false
+    @AppStorage(SwitcherCover.key) private var coversInSwitcher = false
     @State private var isConfirming = false
 
     var body: some View {
@@ -74,12 +81,16 @@ struct SecretUnlockSection: View {
                 }))
                 .disabled(isConfirming || !SecretUnlock.isAvailable)
                 .accessibilityIdentifier("settings-secret-unlock")
+            #if !targetEnvironment(macCatalyst)
+            Toggle("アプリスイッチャーでセッションの画面を隠す", isOn: $coversInSwitcher)
+                .accessibilityIdentifier("settings-switcher-cover")
+            #endif
         } header: {
             Text("セキュリティ")
         } footer: {
             Text(SecretUnlock.isAvailable
-                 ? "保存したパスワードや SSH の鍵を使う接続を始めるときに、本人確認をします。この端末だけの設定です。"
-                 : "この端末にはパスコードが設定されていないため使えません。")
+                 ? "保存したパスワードや SSH の鍵を使う接続を始めるときに、本人確認をします。画面を隠す設定は、アプリから離れている間、接続中の画面の代わりに接続先の名前だけを表示します。どちらもこの端末だけの設定です。"
+                 : "この端末にはパスコードが設定されていないため、本人確認は使えません。画面を隠す設定は、アプリから離れている間、接続中の画面の代わりに接続先の名前だけを表示します。")
         }
     }
 }
