@@ -13,6 +13,14 @@ The Phase 0 native binary contains code from the following projects:
   the MIT license. Compiled into the bridge.
 - libssh2, Copyright the libssh2 project and its contributors, licensed under the BSD-3-Clause
   license. Built from the commit in `config/dependencies/libssh2.lock` into `mRemoteSSH.xcframework`.
+- lwIP, Copyright (c) 2001-2004 Swedish Institute of Computer Science and the lwIP contributors,
+  licensed under the BSD-3-Clause license. Built from the commit in `config/dependencies/lwip.lock`
+  into `mRemoteVPN.xcframework` (the in-app VPN's TCP/IP stack).
+- SoftEther VPN, Copyright (c) SoftEther VPN Project, licensed under Apache-2.0: the native
+  protocol's signature bytes (`bridge/vpn/src/softether_watermark.c`, from `Cedar/WaterMark.c`)
+  are copied into `mRemoteVPN.xcframework`; the rest of the SoftEther client is written for mRemote
+  from SoftEther's published sources. No OpenVPN code is used: the OpenVPN client is written from the
+  protocol.
 - SwiftTerm, Copyright (c) Miguel de Icaza and contributors, licensed under the MIT license. Linked
   as a Swift package, version 1.20.0.
 - Marionette (Apple Screen Sharing protocol: `Packages/ScreenSharingKit`), Copyright (c) 2026
@@ -35,6 +43,7 @@ The distributed license/notice texts are:
 - [`licenses/Unicode-DFS-2016.txt`](licenses/Unicode-DFS-2016.txt)
 - [`licenses/macrdpx-MIT.txt`](licenses/macrdpx-MIT.txt)
 - [`licenses/libssh2-BSD-3-Clause.txt`](licenses/libssh2-BSD-3-Clause.txt)
+- [`licenses/lwIP-BSD-3-Clause.txt`](licenses/lwIP-BSD-3-Clause.txt)
 - [`licenses/SwiftTerm-MIT.txt`](licenses/SwiftTerm-MIT.txt)
 - [`licenses/Marionette-NOTICE.txt`](licenses/Marionette-NOTICE.txt)
 - [`licenses/libsrtp-BSD-3-Clause.txt`](licenses/libsrtp-BSD-3-Clause.txt)
