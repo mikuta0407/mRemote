@@ -359,7 +359,13 @@ static int check_server_certificate(ovpn *o, SSL *ssl) {
             /* OpenVPN writes the subject as "C=..., CN=..."; compare loosely. */
             ok = strstr(text, o->config.verify_x509_name) != NULL;
         } else {
-            X509_NAME_get_text_by_NID(X509_get_subject_name(leaf), NID_commonName, text, sizeof text);
+            const X509_NAME *subject = X509_get_subject_name(leaf);
+            int index = X509_NAME_get_index_by_NID(subject, NID_commonName, -1);
+            const X509_NAME_ENTRY *entry = index >= 0 ? X509_NAME_get_entry(subject, index) : NULL;
+            unsigned char *utf8 = NULL;
+            int utf8_length = entry ? ASN1_STRING_to_UTF8(&utf8, X509_NAME_ENTRY_get_data(entry)) : -1;
+            if (utf8_length > 0 && (size_t)utf8_length < sizeof text) memcpy(text, utf8, (size_t)utf8_length + 1);
+            OPENSSL_free(utf8);
             ok = o->config.verify_x509_type == 2 ? strcmp(text, o->config.verify_x509_name) == 0
                                                  : strncmp(text, o->config.verify_x509_name, strlen(o->config.verify_x509_name)) == 0;
         }
