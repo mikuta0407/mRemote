@@ -307,10 +307,10 @@ struct ProfileEditorView: View {
                     model.proxyID = nil
                 }
             }
-            NavigationLink("プロキシを管理…") { ProxiesView() }
+            NavigationLink("プロキシと VPN を管理…") { ProxiesView() }
                 .accessibilityIdentifier("profile-manage-proxies")
         } footer: {
-            Text("SOCKS5 プロキシを経由して接続します。接続先の名前はプロキシが解決します。保存したプロキシはほかの接続先からも選べます。")
+            Text("SOCKS5 プロキシか、アプリの中で張る VPN を経由して接続します。接続先の名前はプロキシ（VPN なら VPN の DNS）が解決します。保存したものはほかの接続先からも選べます。")
         }
     }
 

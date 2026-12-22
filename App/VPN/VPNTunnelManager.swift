@@ -95,22 +95,18 @@ actor VPNTunnelManager {
         }
     }
 
-    /// Opens the tunnel once and closes it: for "接続テスト" in Settings.
-    /// `certificate` answers an unknown server certificate.
-    func test(_ proxy: ProxyServer, credentials: any CredentialRepository,
+    /// Opens a tunnel once and closes it: "接続テスト" in Settings, with the
+    /// editor's settings before they are saved. `certificate` answers an
+    /// unknown server certificate.
+    func test(name: String, settings: VPNTunnelSettings,
               certificate: VPNTunnel.CertificateHandler?) async throws -> VPNEndpoint {
-        let settings: VPNTunnelSettings
-        do {
-            settings = try Self.readSettings(proxy, credentials: credentials)
-        } catch {
-            throw mapped(error, proxy)
-        }
-        let tunnel = VPNTunnel(name: proxy.displayName, certificateHandler: certificate)
+        let tunnel = VPNTunnel(name: name, certificateHandler: certificate)
         defer { tunnel.stop() }
         do {
             return try await tunnel.open(settings)
         } catch {
-            throw mapped(error, proxy)
+            let failure = error as? VPNFailure ?? VPNFailure(kind: .configuration, detail: String(describing: error))
+            throw RemoteSessionError.vpn(name: name, failure: failure)
         }
     }
 

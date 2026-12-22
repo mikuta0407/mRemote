@@ -125,12 +125,12 @@ struct SettingsView: View {
                 SecretUnlockSection()
 
                 Section {
-                    NavigationLink("プロキシ") { ProxiesView() }
+                    NavigationLink("プロキシと VPN") { ProxiesView() }
                         .accessibilityIdentifier("settings-proxies")
                 } header: {
                     Text("接続")
                 } footer: {
-                    Text("接続先の設定で選べる SOCKS5 プロキシです。")
+                    Text("接続先の設定で選べる SOCKS5 プロキシと、アプリの中だけで張る VPN（OpenVPN・SoftEther）です。")
                 }
 
                 Section("診断") {

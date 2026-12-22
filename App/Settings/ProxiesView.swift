@@ -1,8 +1,9 @@
 import SwiftUI
 import SessionCore
 
-/// The saved proxies (SOCKS5) connections pick from. One proxy serves any
-/// number of connections, RDP or SSH; editing it changes all of them.
+/// The saved proxies (SOCKS5) and in-app VPNs connections pick from. One
+/// serves any number of connections, RDP or SSH; editing it changes all of
+/// them.
 struct ProxiesView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var editing: ProxyServer?
@@ -11,7 +12,7 @@ struct ProxiesView: View {
     var body: some View {
         List {
             if environment.proxies.isEmpty {
-                Text("プロキシはまだありません。")
+                Text("プロキシと VPN はまだありません。")
                     .foregroundStyle(.secondary)
             }
             ForEach(environment.proxies) { proxy in
@@ -20,7 +21,7 @@ struct ProxiesView: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(proxy.displayName).font(.headline)
-                        Text(verbatim: "SOCKS5 · \(proxy.address)")
+                        Text(verbatim: "\(Self.kindName(proxy.kind)) · \(proxy.address)")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         let count = environment.profileCount(usingProxy: proxy.id)
@@ -42,22 +43,41 @@ struct ProxiesView: View {
                 .accessibilityIdentifier("proxy-row")
             }
         }
-        .navigationTitle("プロキシ")
+        .navigationTitle("プロキシと VPN")
         .keepsNavigationBarOnScroll()
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button("追加", systemImage: "plus") {
-                    editing = ProxyServer(host: "")
+                Menu {
+                    Button("SOCKS5 プロキシ", systemImage: "arrow.triangle.branch") {
+                        editing = ProxyServer(host: "")
+                    }
+                    .accessibilityIdentifier("proxy-add-socks")
+                    Button("OpenVPN（.ovpn を読み込む）", systemImage: "lock.shield") {
+                        editing = ProxyServer(kind: .openVPN, host: "", port: ProxyKind.openVPN.defaultPort)
+                    }
+                    .accessibilityIdentifier("proxy-add-openvpn")
+                    Button("SoftEther VPN", systemImage: "lock.shield") {
+                        editing = ProxyServer(kind: .softEther, host: "", port: ProxyKind.softEther.defaultPort)
+                    }
+                    .accessibilityIdentifier("proxy-add-softether")
+                } label: {
+                    Label("追加", systemImage: "plus")
                 }
                 .accessibilityIdentifier("proxy-add")
             }
         }
         .sheet(item: $editing) { proxy in
-            ProxyEditorView(proxy: proxy) { saved in
-                Task { await environment.saveProxy(saved) }
+            if proxy.kind.isVPN {
+                VPNEditorView(proxy: proxy) { saved in
+                    Task { await environment.saveProxy(saved) }
+                }
+            } else {
+                ProxyEditorView(proxy: proxy) { saved in
+                    Task { await environment.saveProxy(saved) }
+                }
             }
         }
-        .alert("プロキシを削除しますか？", isPresented: Binding(
+        .alert(pendingDeletion?.kind.isVPN == true ? "VPN を削除しますか？" : "プロキシを削除しますか？", isPresented: Binding(
             get: { pendingDeletion != nil },
             set: { if !$0 { pendingDeletion = nil } }
         ), presenting: pendingDeletion) { proxy in
@@ -68,10 +88,18 @@ struct ProxiesView: View {
         } message: { proxy in
             let count = environment.profileCount(usingProxy: proxy.id)
             if count > 0 {
-                Text("\(count) 件の接続先がこのプロキシを使っています。削除すると、それらはプロキシを使わずに直接接続します。")
+                Text("\(count) 件の接続先がこれを使っています。削除すると、それらは直接接続します。")
             } else {
                 Text("どの接続先も使っていません。")
             }
+        }
+    }
+
+    static func kindName(_ kind: ProxyKind) -> String {
+        switch kind {
+        case .socks5: return "SOCKS5"
+        case .openVPN: return "OpenVPN"
+        case .softEther: return "SoftEther"
         }
     }
 }
@@ -131,7 +159,7 @@ struct ProxyEditorView: View {
                         .accessibilityIdentifier("proxy-port-field")
                     LabeledContent("種類", value: "SOCKS5")
                 } footer: {
-                    Text("接続先の名前はプロキシが解決します。プロキシの先でしか引けない名前でも接続できます。ユーザー名とパスワードが必要なプロキシにはまだ対応していません。")
+                    Text("接続先の名前はプロキシが解決します。プロキシの先でしか引けない名前でも接続できます。")
                 }
             }
             .navigationTitle(original.host.isEmpty ? "プロキシを追加" : "プロキシを編集")
