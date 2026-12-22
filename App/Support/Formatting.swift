@@ -200,6 +200,36 @@ enum Formatting {
             return errorLabel(.jumpHost(name: name, error: underlying), protocolKind: .ssh)
         case .proxyRefused:
             return String(localized: "プロキシが接続を中継しませんでした。SOCKS5 プロキシであること、ユーザー名とパスワードを求めない設定であること、プロキシの規則でこの接続先が許可されていることを確認してください。")
+        case .vpn(let name, let failure):
+            return vpnFailureLabel(name: name, failure)
         }
+    }
+
+    /// An in-app VPN that would not open or dropped (docs/vpn-design.md).
+    static func vpnFailureLabel(name: String, _ failure: VPNFailure) -> String {
+        let what: String
+        switch failure.kind {
+        case .configuration:
+            what = String(localized: "VPN「\(name)」の設定を使えません。設定ファイルを読み込み直すか、設定 › プロキシと VPN で内容を確認してください。")
+        case .resolve:
+            what = String(localized: "VPN「\(name)」のサーバーが見つかりません。サーバーのホスト名と、この端末のネットワーク接続を確認してください。")
+        case .connect, .timeout:
+            what = String(localized: "VPN「\(name)」のサーバーに接続できませんでした。サーバーが動いているか、ポートとプロトコル（UDP/TCP）が合っているか、ファイアウォールで許可されているかを確認してください。")
+        case .tls:
+            what = String(localized: "VPN「\(name)」と暗号化した通信を始められませんでした。サーバーの設定と、取り込んだ設定ファイルの鍵が合っているかを確認してください。")
+        case .certificate:
+            what = String(localized: "VPN「\(name)」のサーバー証明書を確かめられませんでした。設定 › プロキシと VPN の「接続テスト」で証明書を確認してください。")
+        case .authentication:
+            what = String(localized: "VPN「\(name)」にサインインできませんでした。ユーザー名とパスワード（SoftEther なら仮想 HUB 名も）を確認してください。")
+        case .protocolError:
+            what = String(localized: "VPN「\(name)」のサーバーとの通信が想定外の形で終わりました。もう一度接続してください。")
+        case .connectionLost:
+            what = String(localized: "VPN「\(name)」が切れました。")
+        case .stopped:
+            what = String(localized: "VPN「\(name)」を閉じました。")
+        case .unsupported:
+            what = String(localized: "VPN「\(name)」のサーバーが、このアプリの対応していない方式を求めました。")
+        }
+        return failure.detail.isEmpty ? what : what + "（\(failure.detail)）"
     }
 }

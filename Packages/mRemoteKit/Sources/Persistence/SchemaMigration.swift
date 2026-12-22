@@ -31,14 +31,22 @@ public struct SchemaVersion: RawRepresentable, Hashable, Comparable, Sendable, C
     /// Adds Screen Sharing profiles. A v5 build would fail to decode one and
     /// call the store malformed, so it refuses the store instead.
     public static let v6 = SchemaVersion(6)
+    /// Adds the in-app VPNs: `ProxyKind.openVPN`/`.softEther` and
+    /// `ProxyServer.vpn`. A v6 build would fail to decode such a proxy.
+    public static let v7 = SchemaVersion(7)
     /// The version this build writes.
-    public static let current = v6
+    public static let current = v7
 
     /// The oldest version that can read `profile`: synced entries are
     /// written at it, so an older app on another device keeps syncing every
     /// profile it understands and leaves only the others alone.
     public static func required(for profile: ConnectionProfile) -> SchemaVersion {
         profile.protocolKind == .screenSharing ? v6 : v5
+    }
+
+    /// Likewise for a proxy: a VPN needs v7.
+    public static func required(for proxy: ProxyServer) -> SchemaVersion {
+        proxy.kind.isVPN ? v7 : v5
     }
 }
 
@@ -73,6 +81,7 @@ public struct SchemaMigrator: Sendable {
         AddProxiesMigration(),
         AddJumpHostsMigration(),
         AddScreenSharingMigration(),
+        AddVPNMigration(),
     ]
 
     public init(
@@ -223,6 +232,21 @@ public struct AddJumpHostsMigration: SchemaMigration {
 public struct AddScreenSharingMigration: SchemaMigration {
     public let source = SchemaVersion.v5
     public let destination = SchemaVersion.v6
+
+    public init() {}
+
+    public func migrate(_ document: JSONValue) throws -> JSONValue {
+        guard document.objectValue != nil else {
+            throw StoreError.malformedDocument(detail: "the document is not an object")
+        }
+        return document
+    }
+}
+
+/// v6 to v7: nothing to change; a v6 store has no VPN.
+public struct AddVPNMigration: SchemaMigration {
+    public let source = SchemaVersion.v6
+    public let destination = SchemaVersion.v7
 
     public init() {}
 

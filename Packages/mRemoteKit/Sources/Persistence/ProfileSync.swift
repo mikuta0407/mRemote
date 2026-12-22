@@ -145,7 +145,8 @@ public enum ProfileSync {
             if takeRemote, let envelope {
                 apply(envelope, key: key, hadLocal: item != nil, to: &plan)
             } else if localChanged {
-                let schema = item?.profile.map { SchemaVersion.required(for: $0) } ?? .v5
+                let schema = item?.profile.map { SchemaVersion.required(for: $0) }
+                    ?? item?.proxy.map { SchemaVersion.required(for: $0) } ?? .v5
                 let pushed = Envelope(schema: schema.rawValue, modifiedAt: now, deleted: item == nil,
                                       profile: item?.profile, proxy: item?.proxy)
                 if let data = try? makeEncoder().encode(pushed) {

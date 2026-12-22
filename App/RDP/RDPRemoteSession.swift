@@ -49,6 +49,8 @@ actor RDPRemoteSession: DesktopSession, AudioCapableSession, ClipboardCapableSes
     private var sharedFolderURL: URL?
     private var pumpTask: Task<Void, Never>?
     private var workerFinished: [CheckedContinuation<Void, Never>] = []
+    /// The in-app VPN this attempt goes through, when the proxy is one.
+    private var vpnLease: VPNLease?
 
     /// Set when the stored password was rejected, so the next attempt asks
     /// instead of replaying a password the server has already refused. An
@@ -565,6 +567,26 @@ actor RDPRemoteSession: DesktopSession, AudioCapableSession, ClipboardCapableSes
             return
         }
 
+        vpnLease?.end()
+        vpnLease = nil
+        if let proxy = configuration.proxy, proxy.kind.isVPN {
+            logger.session("opening the VPN")
+            do {
+                let lease = try await VPNTunnelManager.shared.lease(proxy, credentials: credentials)
+                guard machine.state == .connecting, native == nil else {
+                    lease.end()
+                    return
+                }
+                vpnLease = lease
+            } catch {
+                guard machine.state == .connecting else { return }
+                let failure = error as? RemoteSessionError ?? .internalFailure(detail: String(describing: error))
+                terminationCause = .failed(failure)
+                finishAttempt(cause: .failed(failure))
+                return
+            }
+        }
+
         let session = RDPNativeSession(
             generation: machine.generation.rawValue,
             endpoint: configuration.endpoint,
@@ -607,7 +629,10 @@ actor RDPRemoteSession: DesktopSession, AudioCapableSession, ClipboardCapableSes
         }
         macStatus = nil
         connection.gateway = gatewayConnection()
-        if let proxy = configuration.proxy {
+        if let lease = vpnLease {
+            connection.proxy = ("127.0.0.1", lease.endpoint.port)
+            connection.proxyCredentials = (lease.endpoint.username, lease.endpoint.password)
+        } else if let proxy = configuration.proxy {
             connection.proxy = (proxy.host, proxy.port)
         }
         if let remoteApp = configuration.remoteApp, !remoteApp.program.isEmpty {
@@ -744,7 +769,13 @@ actor RDPRemoteSession: DesktopSession, AudioCapableSession, ClipboardCapableSes
         case let .failure(status, nativeCode, generation):
             guard generation == machine.generation.rawValue else { return }
             var cause = RDPErrorMapper.classify(status: status, nativeCode: nativeCode)
-            if configuration.proxy != nil { cause = RDPErrorMapper.throughProxy(cause) }
+            if let proxy = configuration.proxy {
+                if let failure = vpnLease?.closedFailure {
+                    cause = .failed(.vpn(name: proxy.displayName, failure: failure))
+                } else if !proxy.kind.isVPN {
+                    cause = RDPErrorMapper.throughProxy(cause)
+                }
+            }
             terminationCause = cause
             logger.sessionError("native failure \(status.name) code=\(nativeCode) -> \(cause)")
             if case .failed(let error) = cause {
@@ -927,6 +958,8 @@ actor RDPRemoteSession: DesktopSession, AudioCapableSession, ClipboardCapableSes
     /// The worker has joined and the handle is gone, so this is the only place
     /// allowed to publish a terminal state.
     private func finishAttempt(cause: RDPTerminationCause) {
+        vpnLease?.end()
+        vpnLease = nil
         closeSharedFolder()
         failClipboardWaiters()
         remoteHasText = false

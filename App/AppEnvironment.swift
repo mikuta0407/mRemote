@@ -172,7 +172,15 @@ final class AppEnvironment {
     func saveProxy(_ proxy: ProxyServer) async {
         guard let repository else { return }
         do {
+            let previous = proxies.first { $0.id == proxy.id }
             try await repository.upsertProxy(proxy)
+            // An edited VPN opens again with the new settings; secrets it
+            // no longer uses go.
+            if previous != proxy { await VPNTunnelManager.shared.close(proxy.id) }
+            let kept = Set(proxy.vpn?.secrets ?? [])
+            for reference in previous?.vpn?.secrets ?? [] where !kept.contains(reference) {
+                try? credentials.delete(reference)
+            }
             await refresh()
         } catch {
             listMessage = String(localized: "プロキシを保存できませんでした（\(String(describing: error))）。")
@@ -185,6 +193,8 @@ final class AppEnvironment {
         guard let repository else { return }
         do {
             try await repository.deleteProxy(id: proxy.id)
+            await VPNTunnelManager.shared.close(proxy.id)
+            for reference in proxy.vpn?.secrets ?? [] { try? credentials.delete(reference) }
             await refresh()
         } catch {
             listMessage = String(localized: "プロキシを削除できませんでした（\(String(describing: error))）。")
@@ -362,7 +372,8 @@ final class AppEnvironment {
               let configuration = await repository.effectiveConfiguration(for: profile.id)
         else { return nil }
         // docs/data-and-security.md 2.5: the owner, before a saved secret is used.
-        if SecretUnlock.isRequired, SecretUnlock.usesSavedSecrets(profile),
+        let viaVPN = profile.proxyID.flatMap { id in proxies.first { $0.id == id } }?.kind.isVPN ?? false
+        if SecretUnlock.isRequired, SecretUnlock.usesSavedSecrets(profile) || viaVPN,
            !(await SecretUnlock.confirm(reason: String(localized: "\(profile.displayName) に保存した情報で接続します"))) {
             return nil
         }

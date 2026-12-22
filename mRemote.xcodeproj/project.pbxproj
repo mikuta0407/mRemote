@@ -11,6 +11,7 @@
 		A10000000000000000000052 /* mRemoteRDPBridge.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10000000000000000000054 /* mRemoteRDPBridge.xcframework */; };
 		A10000000000000000000055 /* AudioToolbox.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10000000000000000000056 /* AudioToolbox.framework */; };
 		A10000000000000000000057 /* mRemoteSSH.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10000000000000000000058 /* mRemoteSSH.xcframework */; };
+		A100000000000000000000D0 /* mRemoteVPN.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = A100000000000000000000D1 /* mRemoteVPN.xcframework */; };
 		A10000000000000000000059 /* SSHProtocol in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000046 /* SSHProtocol */; };
 		A100000000000000000000C4 /* AppleScreenSharing in Frameworks */ = {isa = PBXBuildFile; productRef = A100000000000000000000C1 /* AppleScreenSharing */; };
 		A100000000000000000000C5 /* RemoteDesktopCore in Frameworks */ = {isa = PBXBuildFile; productRef = A100000000000000000000C2 /* RemoteDesktopCore */; };
@@ -46,6 +47,7 @@
 		A10000000000000000000053 /* FreeRDP.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = FreeRDP.xcframework; path = artifacts/FreeRDP.xcframework; sourceTree = SOURCE_ROOT; };
 		A10000000000000000000054 /* mRemoteRDPBridge.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = mRemoteRDPBridge.xcframework; path = artifacts/mRemoteRDPBridge.xcframework; sourceTree = SOURCE_ROOT; };
 		A10000000000000000000058 /* mRemoteSSH.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = mRemoteSSH.xcframework; path = artifacts/mRemoteSSH.xcframework; sourceTree = SOURCE_ROOT; };
+		A100000000000000000000D1 /* mRemoteVPN.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = mRemoteVPN.xcframework; path = artifacts/mRemoteVPN.xcframework; sourceTree = SOURCE_ROOT; };
 		A10000000000000000000056 /* AudioToolbox.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AudioToolbox.framework; path = System/Library/Frameworks/AudioToolbox.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
 
@@ -82,6 +84,7 @@
 				A100000000000000000000C5 /* RemoteDesktopCore in Frameworks */,
 				A100000000000000000000C6 /* RemoteDesktopTransport in Frameworks */,
 				A10000000000000000000057 /* mRemoteSSH.xcframework in Frameworks */,
+				A100000000000000000000D0 /* mRemoteVPN.xcframework in Frameworks */,
 				A10000000000000000000052 /* mRemoteRDPBridge.xcframework in Frameworks */,
 				A10000000000000000000051 /* FreeRDP.xcframework in Frameworks */,
 				A10000000000000000000055 /* AudioToolbox.framework in Frameworks */,
@@ -140,6 +143,7 @@
 				A10000000000000000000053 /* FreeRDP.xcframework */,
 				A10000000000000000000054 /* mRemoteRDPBridge.xcframework */,
 				A10000000000000000000058 /* mRemoteSSH.xcframework */,
+				A100000000000000000000D1 /* mRemoteVPN.xcframework */,
 				A10000000000000000000056 /* AudioToolbox.framework */,
 			);
 			name = "Native Frameworks";

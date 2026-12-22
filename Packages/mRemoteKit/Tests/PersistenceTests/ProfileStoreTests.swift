@@ -110,6 +110,25 @@ final class ProfileDocumentCodecTests: XCTestCase {
         XCTAssertEqual(decoded.profiles[1].proxyID, proxy.id)
     }
 
+    func testAVPNProxySurvivesTheRoundTrip() throws {
+        var document = sample
+        let vpn = ProxyServer(
+            name: "office VPN", kind: .openVPN, host: "vpn.example", port: 1194,
+            vpn: VPNConfiguration(profile: CredentialReference(), profileName: "office.ovpn", usesPassword: true,
+                                  username: "me", password: CredentialReference()))
+        let softEther = ProxyServer(
+            kind: .softEther, host: "se.example", port: 443,
+            vpn: VPNConfiguration(usesPassword: true, username: "me", password: CredentialReference(), hub: "VPN",
+                                  trustedCertificateSHA256: String(repeating: "ab", count: 32)))
+        document.proxies = [vpn, softEther]
+        document.profiles[1].proxyID = vpn.id
+        let codec = ProfileDocumentCodec()
+        let decoded = try codec.decode(try codec.encode(document))
+        XCTAssertEqual(decoded, document)
+        XCTAssertEqual(decoded.schemaVersion, .v7)
+        XCTAssertEqual(decoded.proxies[0].vpn?.secrets.count, 2)
+    }
+
     func testAnSSHProfileSurvivesTheRoundTrip() throws {
         let codec = ProfileDocumentCodec()
         let decoded = try codec.decode(try codec.encode(sample))

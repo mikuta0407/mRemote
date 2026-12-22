@@ -417,6 +417,8 @@ public enum RemoteSessionError: Hashable, Sendable, Error {
     /// was signed in to but the host behind it could not be reached through
     /// it.
     indirect case jumpHost(name: String, error: RemoteSessionError?)
+    /// The in-app VPN named could not be opened, or it dropped.
+    case vpn(name: String, failure: VPNFailure)
 
     /// Whether an automatic retry could plausibly succeed without the user
     /// changing anything. Retrying an authentication failure risks locking the
@@ -427,10 +429,45 @@ public enum RemoteSessionError: Hashable, Sendable, Error {
             return true
         case .jumpHost(_, let error):
             return error?.isRetriable ?? false
+        case .vpn(_, let failure):
+            return failure.kind.isRetriable
         case .nameResolutionFailed, .connectionRefused, .tlsHandshakeFailed, .securityNegotiationFailed,
              .authenticationFailed, .accountRestricted, .certificateRejected, .hostKeyRejected,
              .userCancelled, .resourceUnavailable, .internalFailure, .proxyRefused:
             return false
         }
+    }
+}
+
+/// Why an in-app VPN tunnel closed (mr_vpn_failure), with the engine's
+/// detail in English for reports.
+public struct VPNFailure: Hashable, Sendable, Error {
+    public enum Kind: Int, Hashable, Sendable {
+        case configuration = 1
+        case resolve
+        case connect
+        case timeout
+        case tls
+        case certificate
+        case authentication
+        case protocolError
+        case connectionLost
+        case stopped
+        case unsupported
+
+        public var isRetriable: Bool {
+            switch self {
+            case .resolve, .connect, .timeout, .connectionLost, .protocolError: return true
+            case .configuration, .tls, .certificate, .authentication, .stopped, .unsupported: return false
+            }
+        }
+    }
+
+    public var kind: Kind
+    public var detail: String
+
+    public init(kind: Kind, detail: String = "") {
+        self.kind = kind
+        self.detail = detail
     }
 }

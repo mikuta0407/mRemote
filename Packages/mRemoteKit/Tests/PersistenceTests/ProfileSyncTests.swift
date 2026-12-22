@@ -152,5 +152,21 @@ final class ProfileSyncTests: XCTestCase {
         try await b.sync(&cloud, now: t0 + 1)
         await AsyncAssertEqual(await b.repository.profile(id: mac.id)?.configuration.screenSharing?.curtain, true)
     }
+
+    func testOnlyAVPNProxyIsWrittenForTheNewerApp() async throws {
+        var cloud: [String: Data] = [:]
+        let a = try await Device()
+        try await a.repository.upsertProxy(ProxyServer(name: "socks", host: "p.example"))
+        try await a.repository.upsertProxy(ProxyServer(
+            name: "vpn", kind: .softEther, host: "se.example", port: 443,
+            vpn: VPNConfiguration(usesPassword: true, username: "me", hub: "VPN")))
+        try await a.sync(&cloud, now: t0)
+
+        let decoder = ProfileSync.makeDecoder()
+        let schemas = try cloud.values.map { try decoder.decode(ProfileSync.Envelope.self, from: $0) }
+            .reduce(into: [String: Int]()) { $0[$1.proxy?.name ?? ""] = $1.schema }
+        XCTAssertEqual(schemas["socks"], SchemaVersion.v5.rawValue)
+        XCTAssertEqual(schemas["vpn"], SchemaVersion.v7.rawValue)
+    }
 }
 

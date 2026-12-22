@@ -96,6 +96,8 @@ actor SSHRemoteSession: TerminalSession {
     /// This attempt looks for tmux before opening the first shell.
     private var detectsTmux = false
     private var terminationCause: Termination?
+    /// The in-app VPN this attempt goes through, when the proxy is one.
+    private var vpnLease: VPNLease?
 
     /// What the session is for: the user's terminals, or a jump host another
     /// session connects through - signed in, with no shell, until stopped.
@@ -390,6 +392,23 @@ actor SSHRemoteSession: TerminalSession {
             await startJump(hop)
             return
         }
+        vpnLease?.end()
+        vpnLease = nil
+        if let proxy = configuration.proxy, proxy.kind.isVPN {
+            do {
+                let lease = try await VPNTunnelManager.shared.lease(proxy, credentials: credentials)
+                guard machine.state == .connecting, native == nil else {
+                    lease.end()
+                    return
+                }
+                vpnLease = lease
+            } catch {
+                guard machine.state == .connecting else { return }
+                terminationCause = .failed(error as? RemoteSessionError ?? .internalFailure(detail: String(describing: error)))
+                finishAttempt()
+                return
+            }
+        }
         startNative(username: username, transport: nil)
     }
 
@@ -421,7 +440,8 @@ actor SSHRemoteSession: TerminalSession {
             size: first.size,
             keepAliveSeconds: settings.keepAliveSeconds,
             forwards: role == .terminals ? Array(settings.portForwards.prefix(Int(MR_SSH_MAX_FORWARDS))) : [],
-            proxy: configuration.proxy.map { ($0.host, $0.port) },
+            proxy: vpnLease.map { ("127.0.0.1", $0.endpoint.port) } ?? configuration.proxy.map { ($0.host, $0.port) },
+            proxyCredentials: vpnLease.map { ($0.endpoint.username, $0.endpoint.password) },
             deferShell: detectsTmux || role == .jumpHost,
             transport: transport
         ))
@@ -674,6 +694,10 @@ actor SSHRemoteSession: TerminalSession {
                 terminationCause = .failed(.jumpHost(name: jumpName, error: nil))
                 break
             }
+            if let proxy = configuration.proxy, let lost = vpnLease?.closedFailure {
+                terminationCause = .failed(.vpn(name: proxy.displayName, failure: lost))
+                break
+            }
             terminationCause = .failed(bridgeFailure.sessionError(detail: detail) ?? .internalFailure(detail: "ssh"))
         default:
             break
@@ -764,6 +788,8 @@ actor SSHRemoteSession: TerminalSession {
     /// The worker has returned and the handle is destroyed: the only place
     /// that publishes how the attempt ended.
     private func finishAttempt() {
+        vpnLease?.end()
+        vpnLease = nil
         native = nil
         bridgeConnected = false
         // The jump host has nothing left to carry.
