@@ -13,7 +13,7 @@ The Phase 0 native binary contains code from the following projects:
   the MIT license. Compiled into the bridge.
 - libssh2, Copyright the libssh2 project and its contributors, licensed under the BSD-3-Clause
   license. Built from the commit in `config/dependencies/libssh2.lock` into `mRemoteSSH.xcframework`.
-- lwIP, Copyright (c) 2001-2004 Swedish Institute of Computer Science and the lwIP contributors,
+- lwIP, Copyright (c) 2001, 2002 Swedish Institute of Computer Science and the lwIP contributors,
   licensed under the BSD-3-Clause license. Built from the commit in `config/dependencies/lwip.lock`
   into `mRemoteVPN.xcframework` (the in-app VPN's TCP/IP stack).
 - SoftEther VPN, Copyright (c) SoftEther VPN Project, licensed under Apache-2.0: the native
