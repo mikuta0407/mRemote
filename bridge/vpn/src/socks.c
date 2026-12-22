@@ -339,6 +339,7 @@ static void on_error(void *argument, err_t error) {
     c->pcb = NULL;  /* lwIP has freed it */
     in_lwip++;
     if (c->state == C_CONNECTING) {
+        mr_vpn_log(c->socks->tunnel, "connect to port %u failed: lwIP error %d", c->port, error);
         reply_request(c, socks_code(error));
     } else {
         kill_client(c);
@@ -384,6 +385,7 @@ static void start_connect(client *c, const ip_addr_t *address) {
     c->pcb->keep_cnt = 4;
     err_t error = tcp_connect(c->pcb, address, c->port, on_connected);
     if (error != ERR_OK) {
+        mr_vpn_log(tunnel, "connect to port %u failed: lwIP error %d", c->port, error);
         detach_pcb(c);
         reply_request(c, socks_code(error));
     }

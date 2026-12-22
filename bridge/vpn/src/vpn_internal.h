@@ -93,6 +93,7 @@ struct mr_vpn_tunnel {
     mr_vpn_tunnel *next;
     int running;        /* started, not closed */
     int closed;         /* CLOSED was reported */
+    int close_pending;  /* resources to free at the end of the turn */
     const mr_vpn_protocol_ops *ops;
     void *protocol;
     struct netif netif;

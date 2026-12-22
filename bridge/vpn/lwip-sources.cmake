@@ -38,4 +38,9 @@ set(MR_VPN_SOURCES
     src/crypto_util.c
     src/protocol_stubs.c
     src/loopback.c
+    src/lookup.c
+    src/openvpn_config.c
+    src/openvpn_crypto.c
+    src/openvpn.c
 )
+set(MR_VPN_DEFINITIONS MR_VPN_HAVE_OPENVPN=1)

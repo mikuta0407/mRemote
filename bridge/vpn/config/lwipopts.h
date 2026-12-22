@@ -31,6 +31,7 @@
 #define LWIP_IGMP                       0
 #define IP_REASSEMBLY                   1
 #define IP_FRAG                         1
+#define IPV6_FRAG_COPYHEADER            1
 
 /* L2 tunnels (SoftEther, OpenVPN tap). */
 #define LWIP_ARP                        1

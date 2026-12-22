@@ -311,9 +311,20 @@ void mr_vpn_tunnel_fail(mr_vpn_tunnel *tunnel, mr_vpn_failure failure, const cha
         va_end(arguments);
     }
     if (failure != MR_VPN_FAILURE_STOPPED) mr_vpn_log(tunnel, "closed: %s", detail);
-    close_tunnel(tunnel);
+    /* Freed at the end of the engine's turn, not here: the protocol, SOCKS
+     * or lwIP code that failed is still on the stack. */
+    tunnel->running = 0;
+    tunnel->close_pending = 1;
     tunnel->closed = 1;
     report_state(tunnel, MR_VPN_STATE_CLOSED, failure, detail);
+}
+
+static void finish_closing(mr_vpn_tunnel *list) {
+    for (mr_vpn_tunnel *tunnel = list; tunnel; tunnel = tunnel->next) {
+        if (!tunnel->close_pending) continue;
+        tunnel->close_pending = 0;
+        close_tunnel(tunnel);
+    }
 }
 
 /* ---- the engine thread ----------------------------------------------- */
@@ -357,6 +368,10 @@ static void take_requests(mr_vpn_tunnel *tunnel) {
         }
     }
     if (stop && !tunnel->closed) mr_vpn_tunnel_fail(tunnel, MR_VPN_FAILURE_STOPPED, "stopped");
+    if (tunnel->close_pending) {
+        tunnel->close_pending = 0;
+        close_tunnel(tunnel);
+    }
 }
 
 static void *engine_main(void *argument) {
@@ -373,7 +388,7 @@ static void *engine_main(void *argument) {
         for (mr_vpn_tunnel **link = &engine_tunnels; *link;) {
             mr_vpn_tunnel *tunnel = *link;
             pthread_mutex_lock(&tunnel->lock);
-            int release = tunnel->destroy_requested && tunnel->closed;
+            int release = tunnel->destroy_requested && tunnel->closed && !tunnel->close_pending;
             if (release) {
                 *link = tunnel->next;
                 tunnel->released = 1;
@@ -414,6 +429,7 @@ static void *engine_main(void *argument) {
                 if (set.fds[i].revents) set.handlers[i](set.contexts[i], set.fds[i].fd, set.fds[i].revents);
             }
         }
+        finish_closing(list);
 
         now = mr_vpn_now_ms();
         for (mr_vpn_tunnel *tunnel = list; tunnel; tunnel = tunnel->next) {
@@ -423,6 +439,7 @@ static void *engine_main(void *argument) {
             if (tunnel->running && tunnel->dns) mr_vpn_dns_on_time(tunnel->dns, now);
         }
         sys_check_timeouts();
+        finish_closing(list);
     }
     return NULL;
 }
