@@ -425,6 +425,8 @@ static mr_rdp_status mr_mock_run(mr_rdp_backend *base)
         view.drive_name = backend->config.drive_name;
         view.proxy_hostname = backend->config.proxy_hostname;
         view.proxy_port = backend->config.proxy_port;
+        view.proxy_username = backend->config.proxy_username;
+        view.proxy_password = backend->config.proxy_password;
         backend->on_connection_config(backend->observer_context, &view);
     }
     if (backend->on_config != NULL) {

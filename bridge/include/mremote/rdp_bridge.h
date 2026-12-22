@@ -12,7 +12,7 @@
 extern "C" {
 #endif
 
-#define MR_RDP_BRIDGE_ABI_VERSION 7u
+#define MR_RDP_BRIDGE_ABI_VERSION 8u
 #define MR_RDP_DEFAULT_PORT 3389u
 #define MR_RDP_DEFAULT_CERTIFICATE_TIMEOUT_MS 30000u
 #define MR_RDP_MAX_CERTIFICATE_CHAIN 16u
@@ -199,7 +199,8 @@ typedef struct mr_rdp_config {
     uint16_t proxy_port;
     uint32_t reserved_abi7;
     const char *proxy_hostname;
-    /* Reserved for a sign-in at the proxy (RFC 1929): NULL/0. */
+    /* ABI 8. A sign-in at the proxy (RFC 1929): both spans or neither, 1-255
+     * bytes each with no NUL, only with MR_RDP_PROXY_SOCKS5. NULL/0 before. */
     const char *proxy_username;
     size_t proxy_username_length;
     const char *proxy_password;
@@ -210,8 +211,8 @@ typedef struct mr_rdp_config {
  * IP literal of at most 253 bytes, reached on proxy_port (zero selects 1080).
  * The computer, and a gateway when there is one, are then reached through the
  * proxy, which resolves their names: the device does not. With
- * MR_RDP_PROXY_NONE, proxy_hostname is NULL and proxy_port zero. Other types,
- * a sign-in, and a non-zero reserved_abi7 are rejected. A proxy that cannot
+ * MR_RDP_PROXY_NONE, proxy_hostname is NULL and proxy_port zero. Other types
+ * and a non-zero reserved_abi7 are rejected. A proxy that cannot
  * be reached, or will not connect, fails the connect as FreeRDP reports it
  * (MR_RDP_ERROR_BACKEND with its connect error). */
 

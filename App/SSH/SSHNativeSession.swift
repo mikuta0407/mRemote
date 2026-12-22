@@ -82,6 +82,8 @@ struct SSHNativeConnection: Sendable {
     var forwards: [SSHPortForward] = []
     /// A SOCKS5 proxy the connection goes through.
     var proxy: (host: String, port: UInt16)?
+    /// A sign-in at that proxy (RFC 1929), such as an in-app VPN tunnel's.
+    var proxyCredentials: (username: String, password: String)?
     /// No shell once signed in: the caller opens one, after a command.
     var deferShell = false
     /// A stream through a jump host to connect over, instead of `host`
@@ -159,7 +161,16 @@ final class SSHNativeSession: @unchecked Sendable {
                 mr_ssh_forward(local_port: forward.localPort, remote_host: UnsafePointer(host), remote_port: forward.remotePort)
             }
             let proxyHost = connection.proxy.flatMap { strdup($0.host) }
-            defer { free(proxyHost) }
+            let proxyUser = connection.proxyCredentials.flatMap { strdup($0.username) }
+            let proxyPassword = connection.proxyCredentials.flatMap { strdup($0.password) }
+            defer {
+                free(proxyHost)
+                free(proxyUser)
+                if let proxyPassword {
+                    memset_s(proxyPassword, strlen(proxyPassword), 0, strlen(proxyPassword))
+                    free(proxyPassword)
+                }
+            }
             let status = connection.host.withCString { host in
                 connection.username.withCString { user in
                     connection.terminalType.withCString { term in
@@ -182,6 +193,10 @@ final class SSHNativeSession: @unchecked Sendable {
                             config.proxy_type = mr_ssh_proxy_type(MR_SSH_PROXY_SOCKS5)
                             config.proxy_host = UnsafePointer(proxyHost)
                             config.proxy_port = proxy.port
+                            if let proxyUser, let proxyPassword {
+                                config.proxy_username = UnsafePointer(proxyUser)
+                                config.proxy_password = UnsafePointer(proxyPassword)
+                            }
                         }
                         var callbacks = mr_ssh_callbacks(
                             on_state: sshOnState,

@@ -1061,7 +1061,8 @@ typedef enum {
     PROXY_CARRY,         /* answers and relays */
     PROXY_WANTS_SIGN_IN, /* accepts no offered method (0xFF) */
     PROXY_REPLIES,       /* refuses the CONNECT with `reply` */
-    PROXY_SILENT         /* accepts the connection and says nothing */
+    PROXY_SILENT,        /* accepts the connection and says nothing */
+    PROXY_SIGN_IN        /* RFC 1929 with user "puser" and password "ppass", then carries */
 } proxy_mode;
 
 typedef struct {
@@ -1074,6 +1075,7 @@ typedef struct {
     uint8_t address_type;
     char name[256];
     uint16_t target_port;
+    int signed_in;
     pthread_t thread;
 } socks_proxy;
 
@@ -1114,8 +1116,22 @@ static void *proxy_thread(void *argument) {
         read_exactly(p->client, buffer + 2, buffer[1]) != 0) {
         return NULL;
     }
-    uint8_t choice[2] = { 5, p->mode == PROXY_WANTS_SIGN_IN ? 0xFF : 0 };
-    if (write(p->client, choice, 2) != 2 || p->mode == PROXY_WANTS_SIGN_IN) return NULL;
+    int offered_password = memchr(buffer + 2, 2, buffer[1]) != NULL;
+    uint8_t method = p->mode == PROXY_WANTS_SIGN_IN ? 0xFF : p->mode == PROXY_SIGN_IN ? (offered_password ? 2 : 0xFF) : 0;
+    uint8_t choice[2] = { 5, method };
+    if (write(p->client, choice, 2) != 2 || method == 0xFF) return NULL;
+    if (method == 2) {
+        char user[256] = "", password[256] = "";
+        if (read_exactly(p->client, buffer, 2) != 0 || buffer[0] != 1 ||
+            read_exactly(p->client, (uint8_t *)user, buffer[1]) != 0 ||
+            read_exactly(p->client, buffer, 1) != 0 ||
+            read_exactly(p->client, (uint8_t *)password, buffer[0]) != 0) {
+            return NULL;
+        }
+        p->signed_in = strcmp(user, "puser") == 0 && strcmp(password, "ppass") == 0;
+        uint8_t status[2] = { 1, p->signed_in ? 0 : 1 };
+        if (write(p->client, status, 2) != 2 || !p->signed_in) return NULL;
+    }
     if (read_exactly(p->client, buffer, 4) != 0) return NULL;
     p->address_type = buffer[3];
     size_t length = buffer[3] == 1 ? 4 : buffer[3] == 4 ? 16 : 0;
@@ -1174,12 +1190,14 @@ static void proxy_stop(socks_proxy *p) {
 
 /* Runs one session to host through the proxy on proxy_port; returns once it
  * has ended, or after running a command when `command_runs`. */
-static void run_through_proxy(harness *h, const char *host, uint16_t proxy_port, uint32_t timeout_ms,
-                              int command_runs) {
+static void run_through_proxy_as(harness *h, const char *host, uint16_t proxy_port, uint32_t timeout_ms,
+                                 int command_runs, const char *user, const char *password) {
     mr_ssh_config config = test_config(host, 2222, timeout_ms);
     config.proxy_type = MR_SSH_PROXY_SOCKS5;
     config.proxy_host = "127.0.0.1";
     config.proxy_port = proxy_port;
+    config.proxy_username = user;
+    config.proxy_password = password;
     harness_start_config(h, PLAN_KEY, "user_ed25519", &config);
     pthread_t thread;
     pthread_create(&thread, NULL, run_thread, h);
@@ -1192,6 +1210,33 @@ static void run_through_proxy(harness *h, const char *host, uint16_t proxy_port,
     }
     CHECK(wait_for(h, NULL, 15), "did not end");
     harness_finish(h, thread);
+}
+
+static void run_through_proxy(harness *h, const char *host, uint16_t proxy_port, uint32_t timeout_ms,
+                              int command_runs) {
+    run_through_proxy_as(h, host, proxy_port, timeout_ms, command_runs, NULL, NULL);
+}
+
+static void test_a_proxy_sign_in(void) {
+    printf("a SOCKS5 proxy with a user name and password\n");
+    socks_proxy p;
+    harness h;
+    proxy_start(&p, PROXY_SIGN_IN, 0);
+    run_through_proxy_as(&h, "localhost", p.port, 5000, 1, "puser", "ppass");
+    proxy_stop(&p);
+    CHECK(p.signed_in && h.last_state == MR_SSH_STATE_CLOSED, "signed in %d state %u failure %u", p.signed_in,
+          h.last_state, h.failure);
+
+    proxy_start(&p, PROXY_SIGN_IN, 0);
+    run_through_proxy_as(&h, "localhost", p.port, 5000, 0, "puser", "wrong");
+    proxy_stop(&p);
+    CHECK(h.failure == MR_SSH_FAILURE_PROXY && h.detail == 0xFE, "failure %u detail %d", h.failure, h.detail);
+
+    /* Without credentials the proxy finds no method it accepts. */
+    proxy_start(&p, PROXY_SIGN_IN, 0);
+    run_through_proxy(&h, "localhost", p.port, 5000, 0);
+    proxy_stop(&p);
+    CHECK(h.failure == MR_SSH_FAILURE_PROXY && h.detail == 0xFF, "failure %u detail %d", h.failure, h.detail);
 }
 
 static void test_a_proxy_carries_the_connection(void) {
@@ -1611,7 +1656,13 @@ static void test_invalid_arguments_are_refused(void) {
     CHECK(mr_ssh_session_create(&bad, &callbacks, NULL, &session) == MR_SSH_ERROR_INVALID_ARGUMENT, "no proxy host");
     bad = proxied;
     bad.proxy_username = "u";
-    CHECK(mr_ssh_session_create(&bad, &callbacks, NULL, &session) == MR_SSH_ERROR_INVALID_ARGUMENT, "proxy sign-in");
+    CHECK(mr_ssh_session_create(&bad, &callbacks, NULL, &session) == MR_SSH_ERROR_INVALID_ARGUMENT, "proxy user, no password");
+    bad.proxy_password = "";
+    CHECK(mr_ssh_session_create(&bad, &callbacks, NULL, &session) == MR_SSH_ERROR_INVALID_ARGUMENT, "empty proxy password");
+    bad = config;
+    bad.proxy_username = "u";
+    bad.proxy_password = "p";
+    CHECK(mr_ssh_session_create(&bad, &callbacks, NULL, &session) == MR_SSH_ERROR_INVALID_ARGUMENT, "sign-in, no proxy");
     bad = proxied;
     bad.proxy_type = 2;
     CHECK(mr_ssh_session_create(&bad, &callbacks, NULL, &session) == MR_SSH_ERROR_INVALID_ARGUMENT, "proxy type");
@@ -1687,6 +1738,7 @@ int main(void) {
     test_a_forward_works_while_output_is_paused();
     test_a_stop_during_a_stalled_paste_is_prompt();
     test_a_proxy_carries_the_connection();
+    test_a_proxy_sign_in();
     test_proxy_failures_are_reported();
     test_a_stop_while_the_proxy_is_silent_is_prompt();
     test_shells_share_one_connection();

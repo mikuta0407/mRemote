@@ -19,6 +19,8 @@ typedef struct abi7_context {
     char proxy_hostname[256];
     int proxy_hostname_present;
     uint16_t proxy_port;
+    char proxy_username[256];
+    char proxy_password[256];
 } abi7_context;
 
 #define REQUIRE(condition) \
@@ -39,6 +41,10 @@ static void observe_connection(void *opaque, const mr_rdp_mock_connection_config
     (void)snprintf(context->proxy_hostname, sizeof(context->proxy_hostname), "%s",
                    config->proxy_hostname != NULL ? config->proxy_hostname : "");
     context->proxy_port = config->proxy_port;
+    (void)snprintf(context->proxy_username, sizeof(context->proxy_username), "%s",
+                   config->proxy_username != NULL ? config->proxy_username : "");
+    (void)snprintf(context->proxy_password, sizeof(context->proxy_password), "%s",
+                   config->proxy_password != NULL ? config->proxy_password : "");
     (void)pthread_cond_broadcast(&context->condition);
     (void)pthread_mutex_unlock(&context->mutex);
 }
@@ -111,15 +117,35 @@ static int test_config_validation(void)
     REQUIRE(created(&config));
     config.proxy_port = 0u;
     REQUIRE(created(&config));
-    /* A sign-in is reserved. */
+    /* ABI 8. A sign-in: both or neither, 1-255 bytes without a NUL. */
     config.proxy_username = user;
     config.proxy_username_length = sizeof(user) - 1u;
     REQUIRE(!created(&config));
+    config.proxy_password = user;
+    config.proxy_password_length = sizeof(user) - 1u;
+    REQUIRE(created(&config));
+    config.proxy_password_length = 256u;
+    REQUIRE(!created(&config));
+    config.proxy_password_length = 0u;
+    REQUIRE(!created(&config));
+    config.proxy_password = NULL;
     config.proxy_username = NULL;
     config.proxy_username_length = 0u;
     config.proxy_password_length = 1u;
     REQUIRE(!created(&config));
     config.proxy_password_length = 0u;
+    /* Not without a proxy. */
+    config.proxy_type = MR_RDP_PROXY_NONE;
+    config.proxy_hostname = NULL;
+    config.proxy_username = user;
+    config.proxy_username_length = sizeof(user) - 1u;
+    config.proxy_password = user;
+    config.proxy_password_length = sizeof(user) - 1u;
+    REQUIRE(!created(&config));
+    config.proxy_username = config.proxy_password = NULL;
+    config.proxy_username_length = config.proxy_password_length = 0u;
+    config.proxy_type = MR_RDP_PROXY_SOCKS5;
+    config.proxy_hostname = proxy;
     config.reserved_abi7 = 1u;
     REQUIRE(!created(&config));
     config.reserved_abi7 = 0u;
@@ -178,10 +204,20 @@ static int test_the_backend_gets_the_proxy(void)
     REQUIRE(run_with(&config, &context));
     REQUIRE(context.proxy_port == MR_RDP_DEFAULT_PROXY_PORT);
 
+    /* ABI 8. The sign-in is copied too. */
+    config.generation = 5u;
+    config.proxy_username = "socks-user";
+    config.proxy_username_length = 10u;
+    config.proxy_password = "socks-pass-xyz";
+    config.proxy_password_length = 10u;  /* a span: "socks-pass" */
+    REQUIRE(run_with(&config, &context));
+    REQUIRE(strcmp(context.proxy_username, "socks-user") == 0);
+    REQUIRE(strcmp(context.proxy_password, "socks-pass") == 0);
+
     /* Without one, nothing. */
     initialize_config(&config, 4u);
     REQUIRE(run_with(&config, &context));
-    REQUIRE(!context.proxy_hostname_present && context.proxy_port == 0u);
+    REQUIRE(!context.proxy_hostname_present && context.proxy_port == 0u && context.proxy_username[0] == '\0');
     return 1;
 }
 

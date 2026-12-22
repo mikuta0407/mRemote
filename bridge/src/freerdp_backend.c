@@ -4479,6 +4479,16 @@ static mr_rdp_status mr_freerdp_configure_settings(
          !freerdp_settings_set_uint16(settings, FreeRDP_ProxyPort, config->proxy_port))) {
         return MR_RDP_ERROR_BACKEND;
     }
+    /* ABI 8. FreeRDP offers RFC 1929 when a user name is set. */
+    if (config->proxy_username != NULL &&
+        (!freerdp_settings_set_string_len(
+             settings, FreeRDP_ProxyUsername,
+             config->proxy_username, config->proxy_username_length) ||
+         !freerdp_settings_set_string_len(
+             settings, FreeRDP_ProxyPassword,
+             config->proxy_password, config->proxy_password_length))) {
+        return MR_RDP_ERROR_BACKEND;
+    }
     if (config->remote_program != NULL &&
         (!freerdp_settings_set_bool(settings, FreeRDP_RemoteApplicationMode, TRUE) ||
          !freerdp_settings_set_string_len(

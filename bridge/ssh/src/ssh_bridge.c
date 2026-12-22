@@ -130,6 +130,8 @@ struct mr_ssh_session {
     size_t forward_count;
     /* ABI 3. NULL for a direct connection. */
     char *proxy_host;
+    char *proxy_username;   /* RFC 1929, or NULL */
+    char *proxy_password;
     uint16_t proxy_port;
     uint32_t keepalive_seconds;
     uint32_t connect_timeout_ms;
@@ -771,6 +773,8 @@ static void free_copies(mr_ssh_session *s) {
     for (size_t i = 0; i < s->forward_count; i++) free((char *)s->forwards[i].remote_host);
     free(s->forwards);
     free(s->proxy_host);
+    if (s->proxy_username) wipe_free(s->proxy_username, strlen(s->proxy_username));
+    if (s->proxy_password) wipe_free(s->proxy_password, strlen(s->proxy_password));
     free(s->host);
     free(s->username);
     free(s->term);
@@ -801,7 +805,14 @@ mr_ssh_status mr_ssh_session_create(
             return MR_SSH_ERROR_INVALID_ARGUMENT;
         }
     }
-    if (config->proxy_username || config->proxy_password) return MR_SSH_ERROR_INVALID_ARGUMENT;
+    /* RFC 1929: both or neither, 1-255 bytes each, only with a proxy. */
+    if ((config->proxy_username != NULL) != (config->proxy_password != NULL)) return MR_SSH_ERROR_INVALID_ARGUMENT;
+    if (config->proxy_username) {
+        size_t user = strnlen(config->proxy_username, 256), password = strnlen(config->proxy_password, 256);
+        if (config->proxy_type != MR_SSH_PROXY_SOCKS5 || user == 0 || user > 255 || password == 0 || password > 255) {
+            return MR_SSH_ERROR_INVALID_ARGUMENT;
+        }
+    }
     if (config->use_transport && (config->transport_fd < 0 || config->proxy_type != MR_SSH_PROXY_NONE)) {
         return MR_SSH_ERROR_INVALID_ARGUMENT;
     }
@@ -846,6 +857,15 @@ mr_ssh_status mr_ssh_session_create(
             return MR_SSH_ERROR_OUT_OF_MEMORY;
         }
         s->proxy_port = config->proxy_port ? config->proxy_port : 1080;
+        if (config->proxy_username) {
+            s->proxy_username = strdup(config->proxy_username);
+            s->proxy_password = strdup(config->proxy_password);
+            if (!s->proxy_username || !s->proxy_password) {
+                free_copies(s);
+                free(s);
+                return MR_SSH_ERROR_OUT_OF_MEMORY;
+            }
+        }
     }
     s->port = config->port;
     if (!config->defer_shell) {
@@ -1361,11 +1381,12 @@ static mr_ssh_failure failure_for_socks_reply(uint8_t reply) {
  * unless it is an IP literal. Returns 0, or -1 with failure and detail set. */
 static int socks5_connect(mr_ssh_session *s, const char *host, uint16_t port, int64_t deadline,
                           mr_ssh_failure *failure, int32_t *detail) {
-    uint8_t buffer[4 + 1 + 255 + 2];
-    /* Version 5, one method: no sign-in. */
+    uint8_t buffer[3 + 255 + 255];
+    /* Version 5, one method: no sign-in, or user name and password (RFC 1929). */
+    uint8_t method = s->proxy_username ? 2 : 0;
     buffer[0] = 5;
     buffer[1] = 1;
-    buffer[2] = 0;
+    buffer[2] = method;
     if (socks_io(s, 1, buffer, 3, deadline, failure, detail) != 0) return -1;
     if (socks_io(s, 0, buffer, 2, deadline, failure, detail) != 0) return -1;
     if (buffer[0] != 5) {
@@ -1373,11 +1394,31 @@ static int socks5_connect(mr_ssh_session *s, const char *host, uint16_t port, in
         *detail = -1;
         return -1;
     }
-    if (buffer[1] != 0) {
+    if (buffer[1] != method) {
         /* 0xFF: none of ours. Anything else is a method we did not offer. */
         *failure = MR_SSH_FAILURE_PROXY;
         *detail = buffer[1] == 0xFF ? 0xFF : -1;
         return -1;
+    }
+    if (method == 2) {
+        size_t user = strlen(s->proxy_username), password = strlen(s->proxy_password), n = 0;
+        buffer[n++] = 1;
+        buffer[n++] = (uint8_t)user;
+        memcpy(buffer + n, s->proxy_username, user);
+        n += user;
+        buffer[n++] = (uint8_t)password;
+        memcpy(buffer + n, s->proxy_password, password);
+        n += password;
+        int sent = socks_io(s, 1, buffer, n, deadline, failure, detail);
+        wipe(buffer, sizeof buffer);
+        if (sent != 0) return -1;
+        if (socks_io(s, 0, buffer, 2, deadline, failure, detail) != 0) return -1;
+        if (buffer[0] != 1 || buffer[1] != 0) {
+            /* The proxy refused the sign-in: detail 0xFE. */
+            *failure = MR_SSH_FAILURE_PROXY;
+            *detail = buffer[0] == 1 ? 0xFE : -1;
+            return -1;
+        }
     }
 
     size_t length = 0;

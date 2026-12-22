@@ -76,6 +76,9 @@ typedef struct mr_rdp_mock_connection_config {
     /* ABI 7. NULL for no proxy. */
     const char *proxy_hostname;
     uint16_t proxy_port;
+    /* ABI 8. NULL for no sign-in at the proxy. */
+    const char *proxy_username;
+    const char *proxy_password;
 } mr_rdp_mock_connection_config;
 typedef void (*mr_rdp_mock_connection_observer)(
     void *context,

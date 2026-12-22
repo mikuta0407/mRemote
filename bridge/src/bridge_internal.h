@@ -63,6 +63,11 @@ typedef struct mr_rdp_owned_config {
     char *proxy_hostname;
     size_t proxy_hostname_length;
     uint16_t proxy_port;
+    /* ABI 8. RFC 1929 at the proxy; NULL for none. Wiped when freed. */
+    char *proxy_username;
+    size_t proxy_username_length;
+    char *proxy_password;
+    size_t proxy_password_length;
 } mr_rdp_owned_config;
 
 typedef struct mr_rdp_backend_clipboard_offer {

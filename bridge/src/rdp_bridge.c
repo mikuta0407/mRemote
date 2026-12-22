@@ -281,6 +281,8 @@ static void mr_owned_config_destroy(mr_rdp_owned_config *config)
     mr_secure_free(&config->gateway_domain, &config->gateway_domain_length);
     free(config->gateway_hostname);
     free(config->proxy_hostname);
+    mr_secure_free(&config->proxy_username, &config->proxy_username_length);
+    mr_secure_free(&config->proxy_password, &config->proxy_password_length);
     free(config->drive_path);
     free(config->drive_name);
     free(config->remote_program);
@@ -1397,15 +1399,21 @@ static mr_rdp_status mr_validate_gateway(const mr_rdp_config *config)
 static mr_rdp_status mr_validate_proxy(const mr_rdp_config *config)
 {
     size_t hostname_length;
-    if (config->reserved_abi7 != 0u ||
-        config->proxy_username != NULL || config->proxy_username_length != 0u ||
-        config->proxy_password != NULL || config->proxy_password_length != 0u) {
+    const int has_username = config->proxy_username != NULL || config->proxy_username_length != 0u;
+    const int has_password = config->proxy_password != NULL || config->proxy_password_length != 0u;
+    if (config->reserved_abi7 != 0u || has_username != has_password) {
         return MR_RDP_ERROR_INVALID_ARGUMENT;
     }
     if (config->proxy_type == MR_RDP_PROXY_NONE) {
-        return config->proxy_hostname == NULL && config->proxy_port == 0u
+        return config->proxy_hostname == NULL && config->proxy_port == 0u && !has_username
             ? MR_RDP_STATUS_OK
             : MR_RDP_ERROR_INVALID_ARGUMENT;
+    }
+    /* ABI 8. RFC 1929 allows 1-255 bytes for each. */
+    if (has_username &&
+        (!mr_valid_span(config->proxy_username, config->proxy_username_length, 255u, 0) ||
+         !mr_valid_span(config->proxy_password, config->proxy_password_length, 255u, 0))) {
+        return MR_RDP_ERROR_INVALID_ARGUMENT;
     }
     if (config->proxy_type != MR_RDP_PROXY_SOCKS5) {
         return MR_RDP_ERROR_INVALID_ARGUMENT;
@@ -1700,6 +1708,21 @@ mr_rdp_status mr_rdp_session_create_internal(
         session->config.proxy_port = config->proxy_port == 0u
             ? (uint16_t)MR_RDP_DEFAULT_PROXY_PORT
             : config->proxy_port;
+        if (config->proxy_username != NULL) {
+            session->config.proxy_username_length = config->proxy_username_length;
+            status = mr_copy_string_span(
+                config->proxy_username, config->proxy_username_length,
+                &session->config.proxy_username);
+            if (status == MR_RDP_STATUS_OK) {
+                session->config.proxy_password_length = config->proxy_password_length;
+                status = mr_copy_string_span(
+                    config->proxy_password, config->proxy_password_length,
+                    &session->config.proxy_password);
+            }
+            if (status != MR_RDP_STATUS_OK) {
+                goto fail;
+            }
+        }
     }
     session->config.macrdpx_caps = config->macrdpx_caps;
     session->callback_context = context;

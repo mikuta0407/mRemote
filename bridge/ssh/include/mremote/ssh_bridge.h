@@ -33,8 +33,8 @@ extern "C" {
 
 /* ABI 2: local port forwards. ABI 3: a SOCKS5 proxy. ABI 4: more channels on
  * the connection. ABI 5: streams through the connection, and a connection
- * over one (ProxyJump). */
-#define MR_SSH_BRIDGE_ABI_VERSION 5u
+ * over one (ProxyJump). ABI 6: a sign-in at the SOCKS5 proxy (RFC 1929). */
+#define MR_SSH_BRIDGE_ABI_VERSION 6u
 #define MR_SSH_DEFAULT_PORT 22u
 #define MR_SSH_MAX_HOST_BYTES 1024u
 #define MR_SSH_MAX_USERNAME_BYTES 1024u
@@ -120,6 +120,7 @@ enum {
     /* ABI 3. The proxy answered but would not carry the connection: it wants
      * a sign-in, refused by its rules, or spoke something else than SOCKS5.
      * detail is the SOCKS reply code, 0xFF for no acceptable sign-in method,
+     * 0xFE for a refused user name and password,
      * or -1 for a malformed reply. A proxy that reports the destination
      * unreachable, refused or timed out gives UNREACHABLE, REFUSED or TIMEOUT
      * instead, with the reply code as detail. */
@@ -212,7 +213,9 @@ typedef struct {
     mr_ssh_proxy_type proxy_type;
     const char *proxy_host;
     uint16_t proxy_port;
-    /* Reserved for a sign-in at the proxy (RFC 1929); must be NULL. */
+    /* A sign-in at the proxy (RFC 1929): both or neither, 1-255 bytes each,
+     * only with MR_SSH_PROXY_SOCKS5. A refused sign-in fails with
+     * MR_SSH_FAILURE_PROXY, detail 0xFE. (Reserved and NULL before ABI 6.) */
     const char *proxy_username;
     const char *proxy_password;
     /* ABI 4. Nonzero: no shell once signed in. The session waits, CONNECTED,

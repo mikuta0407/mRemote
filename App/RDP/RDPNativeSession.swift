@@ -74,6 +74,8 @@ struct RDPNativeConnection: Sendable {
     var macrdpxCaps: UInt32 = 0
     /// A SOCKS5 proxy every connection goes through.
     var proxy: (host: String, port: UInt16)?
+    /// A sign-in at that proxy (RFC 1929), such as an in-app VPN tunnel's.
+    var proxyCredentials: (username: String, password: String)?
 
     struct Gateway: Sendable {
         let host: String
@@ -423,6 +425,12 @@ final class RDPNativeSession: @unchecked Sendable {
             config.proxy_type = mr_rdp_proxy_type(MR_RDP_PROXY_SOCKS5)
             config.proxy_hostname = UnsafePointer(cString(proxy.host))
             config.proxy_port = proxy.port
+            if let credentials = connection.proxyCredentials {
+                config.proxy_username = UnsafePointer(cString(credentials.username))
+                config.proxy_username_length = credentials.username.utf8.count
+                config.proxy_password = UnsafePointer(cString(credentials.password))
+                config.proxy_password_length = credentials.password.utf8.count
+            }
         }
 
         let opaque = Unmanaged.passUnretained(context).toOpaque()
