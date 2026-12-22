@@ -112,8 +112,6 @@ LWIP_SOURCES=()
 while IFS= read -r line; do LWIP_SOURCES+=("${line/\$\{MR_LWIP_SOURCE_DIR\}/$SOURCE_DIR}"); done < <(list_of MR_LWIP_SOURCES)
 VPN_SOURCES=()
 while IFS= read -r line; do VPN_SOURCES+=("$REPO_ROOT/bridge/vpn/$line"); done < <(list_of MR_VPN_SOURCES)
-VPN_DEFINES=()
-for definition in $(sed -n 's/^set(MR_VPN_DEFINITIONS \(.*\))$/\1/p' "$SOURCES_FILE"); do VPN_DEFINES+=("-D$definition"); done
 ((${#LWIP_SOURCES[@]} > 20 && ${#VPN_SOURCES[@]} > 5)) || die "could not read the source lists from $SOURCES_FILE"
 
 build_slice() {
@@ -141,7 +139,7 @@ build_slice() {
   done
   for source in "${VPN_SOURCES[@]}"; do
     object="$slice_root/vpn_$(basename "$source" .c).o"
-    xcrun --sdk "$sdk" clang "${common[@]}" "${VPN_DEFINES[@]}" \
+    xcrun --sdk "$sdk" clang "${common[@]}" \
       -Wall -Wextra -Werror -Wno-unused-parameter \
       -I "$REPO_ROOT/bridge/vpn/include" -I "$REPO_ROOT/bridge/vpn/src" \
       -c "$source" -o "$object"

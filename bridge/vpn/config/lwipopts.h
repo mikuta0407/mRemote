@@ -38,6 +38,15 @@
 #define LWIP_ETHERNET                   1
 #define LWIP_DHCP                       1
 #define LWIP_DHCP_DOES_ACD_CHECK        0
+/* No lwIP DNS: the DHCP DNS servers go to the tunnel's own resolver
+ * (softether.c). */
+#define DHCP_ADD_EXTRA_REQUEST_OPTIONS  , 6
+struct netif;
+struct pbuf;
+void mr_vpn_dhcp_option(struct netif *netif, unsigned char message_type, unsigned char option, unsigned char length,
+                        struct pbuf *packet, unsigned short offset);
+#define LWIP_HOOK_DHCP_PARSE_OPTION(netif, dhcp, state, msg, msg_type, option, len, pbuf, offset) \
+    mr_vpn_dhcp_option((netif), (msg_type), (option), (len), (pbuf), (offset))
 #define LWIP_ACD                        0
 #define LWIP_AUTOIP                     0
 #define ETHARP_SUPPORT_STATIC_ENTRIES   0

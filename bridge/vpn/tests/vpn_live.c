@@ -1,6 +1,9 @@
 /* Integration test against real servers (the vpntest VM, tests/README.md):
  *
  *   vpn_live openvpn PROFILE.ovpn [USER PASSWORD] [--hold SECONDS]
+ *   vpn_live softether HOST PORT HUB USER PASSWORD [--hold SECONDS]
+ *
+ * (SoftEther: any server certificate is accepted, and its SHA-256 printed.)
  *
  * Brings the tunnel up, then through its SOCKS5 server: reads the SSH
  * banner of the server's tunnel address, and downloads
@@ -52,6 +55,17 @@ static void on_ready(void *context, const mr_vpn_ready *ready) {
     strlcpy(o->cipher, ready->cipher, sizeof o->cipher);
     pthread_cond_broadcast(&o->changed);
     pthread_mutex_unlock(&o->lock);
+}
+
+static mr_vpn_tunnel *g_tunnel;
+
+static void on_certificate(void *context, uint64_t id, const uint8_t *der, size_t length, const uint8_t sha256[32]) {
+    (void)context;
+    (void)der;
+    fprintf(stderr, "certificate (%zu bytes) sha256 ", length);
+    for (int i = 0; i < 32; i++) fprintf(stderr, "%02x", sha256[i]);
+    fprintf(stderr, ": accepted\n");
+    mr_vpn_tunnel_respond_certificate(g_tunnel, id, 1);
 }
 
 static void on_log(void *context, const char *line) {
@@ -132,13 +146,15 @@ static int download(observer *o, char digest_hex[65], size_t *bytes) {
 }
 
 int main(int argc, char **argv) {
-    if (argc < 3) {
-        fprintf(stderr, "usage: vpn_live openvpn PROFILE [USER PASSWORD] [--hold SECONDS]\n");
+    int softether = argc >= 2 && !strcmp(argv[1], "softether");
+    if (argc < 3 || (softether && argc < 7)) {
+        fprintf(stderr, "usage: vpn_live openvpn PROFILE [USER PASSWORD] [--hold SECONDS]\n"
+                        "       vpn_live softether HOST PORT HUB USER PASSWORD [--hold SECONDS]\n");
         return 2;
     }
     int hold = 0;
     const char *user = NULL, *password = NULL;
-    for (int i = 3; i < argc; i++) {
+    for (int i = softether ? 7 : 3; i < argc; i++) {
         if (!strcmp(argv[i], "--hold") && i + 1 < argc) {
             hold = atoi(argv[++i]);
         } else if (!user) {
@@ -148,8 +164,11 @@ int main(int argc, char **argv) {
         }
     }
     size_t length = 0;
-    char *profile = read_file(argv[2], &length);
-    if (!profile) {
+    char *profile = NULL;
+    if (softether) {
+        user = argv[5];
+        password = argv[6];
+    } else if (!(profile = read_file(argv[2], &length))) {
         perror(argv[2]);
         return 2;
     }
@@ -158,17 +177,22 @@ int main(int argc, char **argv) {
     pthread_cond_init(&o.changed, NULL);
     mr_vpn_config config = {
         .abi_version = MR_VPN_ABI_VERSION,
-        .kind = MR_VPN_KIND_OPENVPN,
+        .kind = softether ? MR_VPN_KIND_SOFTETHER : MR_VPN_KIND_OPENVPN,
         .openvpn_config = profile,
         .openvpn_config_length = length,
+        .host = softether ? argv[2] : NULL,
+        .port = softether ? (uint16_t)atoi(argv[3]) : 0,
+        .hub = softether ? argv[4] : NULL,
         .username = user,
         .username_length = user ? strlen(user) : 0,
         .password = password,
         .password_length = password ? strlen(password) : 0,
     };
-    mr_vpn_callbacks callbacks = {.context = &o, .on_state = on_state, .on_ready = on_ready, .on_log = on_log};
+    mr_vpn_callbacks callbacks = {
+        .context = &o, .on_state = on_state, .on_ready = on_ready, .on_certificate = on_certificate, .on_log = on_log};
     mr_vpn_tunnel *tunnel = NULL;
-    if (mr_vpn_tunnel_create(&config, &callbacks, &tunnel) != MR_VPN_OK || mr_vpn_tunnel_start(tunnel) != MR_VPN_OK) {
+    if (mr_vpn_tunnel_create(&config, &callbacks, &tunnel) != MR_VPN_OK ||
+        ((g_tunnel = tunnel), mr_vpn_tunnel_start(tunnel)) != MR_VPN_OK) {
         fprintf(stderr, "create/start failed\n");
         return 1;
     }

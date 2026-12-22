@@ -36,11 +36,12 @@ set(MR_VPN_SOURCES
     src/socks.c
     src/dns.c
     src/crypto_util.c
-    src/protocol_stubs.c
     src/loopback.c
     src/lookup.c
     src/openvpn_config.c
     src/openvpn_crypto.c
     src/openvpn.c
+    src/softether_pack.c
+    src/softether_watermark.c
+    src/softether.c
 )
-set(MR_VPN_DEFINITIONS MR_VPN_HAVE_OPENVPN=1)
