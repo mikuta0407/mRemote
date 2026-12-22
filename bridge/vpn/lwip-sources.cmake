@@ -1,0 +1,41 @@
+# The lwIP sources mr_vpn compiles, shared by the host CMake build and
+# scripts/build-vpn-xcframework.sh (which reads the list from here).
+set(MR_LWIP_SOURCES
+    ${MR_LWIP_SOURCE_DIR}/src/core/init.c
+    ${MR_LWIP_SOURCE_DIR}/src/core/def.c
+    ${MR_LWIP_SOURCE_DIR}/src/core/inet_chksum.c
+    ${MR_LWIP_SOURCE_DIR}/src/core/ip.c
+    ${MR_LWIP_SOURCE_DIR}/src/core/mem.c
+    ${MR_LWIP_SOURCE_DIR}/src/core/memp.c
+    ${MR_LWIP_SOURCE_DIR}/src/core/netif.c
+    ${MR_LWIP_SOURCE_DIR}/src/core/pbuf.c
+    ${MR_LWIP_SOURCE_DIR}/src/core/stats.c
+    ${MR_LWIP_SOURCE_DIR}/src/core/sys.c
+    ${MR_LWIP_SOURCE_DIR}/src/core/tcp.c
+    ${MR_LWIP_SOURCE_DIR}/src/core/tcp_in.c
+    ${MR_LWIP_SOURCE_DIR}/src/core/tcp_out.c
+    ${MR_LWIP_SOURCE_DIR}/src/core/timeouts.c
+    ${MR_LWIP_SOURCE_DIR}/src/core/udp.c
+    ${MR_LWIP_SOURCE_DIR}/src/core/ipv4/dhcp.c
+    ${MR_LWIP_SOURCE_DIR}/src/core/ipv4/etharp.c
+    ${MR_LWIP_SOURCE_DIR}/src/core/ipv4/icmp.c
+    ${MR_LWIP_SOURCE_DIR}/src/core/ipv4/ip4_frag.c
+    ${MR_LWIP_SOURCE_DIR}/src/core/ipv4/ip4.c
+    ${MR_LWIP_SOURCE_DIR}/src/core/ipv4/ip4_addr.c
+    ${MR_LWIP_SOURCE_DIR}/src/core/ipv6/ethip6.c
+    ${MR_LWIP_SOURCE_DIR}/src/core/ipv6/icmp6.c
+    ${MR_LWIP_SOURCE_DIR}/src/core/ipv6/inet6.c
+    ${MR_LWIP_SOURCE_DIR}/src/core/ipv6/ip6.c
+    ${MR_LWIP_SOURCE_DIR}/src/core/ipv6/ip6_addr.c
+    ${MR_LWIP_SOURCE_DIR}/src/core/ipv6/ip6_frag.c
+    ${MR_LWIP_SOURCE_DIR}/src/core/ipv6/nd6.c
+    ${MR_LWIP_SOURCE_DIR}/src/netif/ethernet.c
+)
+set(MR_VPN_SOURCES
+    src/vpn_bridge.c
+    src/socks.c
+    src/dns.c
+    src/crypto_util.c
+    src/protocol_stubs.c
+    src/loopback.c
+)

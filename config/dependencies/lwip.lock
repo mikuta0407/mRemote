@@ -1,0 +1,11 @@
+# mRemote in-app VPN dependency lock (shell-compatible KEY=VALUE format).
+# Update this file and ThirdParty/SBOM.spdx.json in the same change.
+LOCK_FORMAT_VERSION=1
+
+LWIP_VERSION=2.2.1
+LWIP_GIT_URL=https://github.com/lwip-tcpip/lwip.git
+LWIP_COMMIT=77dcd25a72509eb83f72b033d219b1d40cd8eb95
+LWIP_COMMIT_DATE=2025-02-05
+LWIP_LICENSE_SHA256=ef4aac92e05e87cd1cdc140870ed52206ba03d4a7fe46c1e11d7ffa6c87d252b
+
+XCFRAMEWORK_NAME=mRemoteVPN.xcframework
