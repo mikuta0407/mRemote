@@ -47,6 +47,10 @@ final class MacWindowCloseGuard {
     }
 
     private func shouldClose(_ windows: [UIWindow]) -> Bool {
+        // A last resort for a macOS that no longer lists the hosted windows:
+        // ⌘W and File > Close close the key window. (The close button of a
+        // window in back would be taken for the key one's.)
+        let windows = windows.isEmpty ? Self.keyWindows : windows
         for window in windows {
             guard let scene = window.windowScene,
                   let entry = entries[ObjectIdentifier(scene)],
@@ -54,6 +58,13 @@ final class MacWindowCloseGuard {
             return entry.handler()
         }
         return true
+    }
+
+    private static var keyWindows: [UIWindow] {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .filter(\.isKeyWindow)
     }
 }
 
