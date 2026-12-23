@@ -5,8 +5,9 @@
 NS_ASSUME_NONNULL_BEGIN
 
 /// Called on the main thread when the user asks an AppKit window to close
-/// (its close button, or File > Close), with the UIKit windows it hosts.
-/// Return NO to keep the window open.
+/// (its close button, or File > Close), with the UIKit windows it hosts -
+/// none when this macOS no longer says which they are. Return NO to keep the
+/// window open.
 typedef BOOL (^MRMacWindowCloseHandler)(NSArray<UIWindow *> *windows);
 
 /// Routes every window's performClose: through `handler`. Once per process;

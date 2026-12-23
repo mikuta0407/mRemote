@@ -5,16 +5,28 @@
 /* UIKit offers no way to stop a Mac window from closing: a scene is simply
  * destroyed. AppKit's NSWindow -performClose: is what the close button and
  * File > Close send, so it is replaced here, by name, as Catalyst cannot import
- * AppKit. Catalyst's NSWindow lists the UIWindows it hosts as -_uiWindows; a
- * window without it closes as before. */
+ * AppKit. Catalyst's NSWindow lists the UIWindows it hosts: -uiWindows from
+ * macOS 27, -_uiWindows before. Without either the handler gets no windows and
+ * falls back to the key window, which is what ⌘W and File > Close close. */
 
 static MRMacWindowCloseHandler mr_close_handler;
 static IMP mr_original_perform_close;
 
+static SEL mr_hosted_windows_selector(id window) {
+    for (NSString *name in @[ @"uiWindows", @"_uiWindows" ]) {
+        SEL selector = NSSelectorFromString(name);
+        if ([window respondsToSelector:selector]) {
+            return selector;
+        }
+    }
+    return NULL;
+}
+
 static void mr_perform_close(id self, SEL _cmd, id sender) {
-    SEL hosted = NSSelectorFromString(@"_uiWindows");
-    if (mr_close_handler != nil && [self respondsToSelector:hosted]) {
-        id value = ((id (*)(id, SEL))objc_msgSend)(self, hosted);
+    /* Only UIKit's windows: an AppKit panel of its own closes as it is. */
+    if (mr_close_handler != nil && [NSStringFromClass([self class]) hasPrefix:@"UINS"]) {
+        SEL hosted = mr_hosted_windows_selector(self);
+        id value = hosted != NULL ? ((id (*)(id, SEL))objc_msgSend)(self, hosted) : nil;
         NSMutableArray<UIWindow *> *windows = [NSMutableArray array];
         if ([value conformsToProtocol:@protocol(NSFastEnumeration)]) {
             for (id window in (id<NSFastEnumeration>)value) {
@@ -23,7 +35,7 @@ static void mr_perform_close(id self, SEL _cmd, id sender) {
                 }
             }
         }
-        if (windows.count > 0 && !mr_close_handler(windows)) {
+        if (!mr_close_handler(windows)) {
             return;
         }
     }
